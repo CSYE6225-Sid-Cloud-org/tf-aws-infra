@@ -4,9 +4,7 @@ data "aws_availability_zones" "available" {
 
 locals {
   # Choose AZs: prefer explicit var.az_names, else first az_count available
-  azs = length(var.az_names) > 0
-    ? var.az_names
-    : slice(data.aws_availability_zones.available.names, 0, var.az_count)
+  azs = length(var.az_names) > 0 ? var.az_names : slice(data.aws_availability_zones.available.names, 0, var.az_count)
 }
 
 resource "random_id" "suffix" {
