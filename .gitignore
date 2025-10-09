@@ -35,3 +35,14 @@ override.tf.json
 # Ignore CLI configuration files
 .terraformrc
 terraform.rc
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+crash.log
+.terraform.tfvars
+terraform.tfvars
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
