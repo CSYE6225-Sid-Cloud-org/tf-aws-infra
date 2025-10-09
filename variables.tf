@@ -7,6 +7,7 @@ variable "region" {
 variable "name_prefix" {
   description = "Short prefix to make names unique across multiple VPCs"
   type        = string
+  default = "Terraform-cloud-sid"
 }
 
 variable "vpc_cidr" {
