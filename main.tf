@@ -49,7 +49,7 @@ resource "aws_subnet" "public" {
 
 # Private subnets (index * 2 + 1)
 resource "aws_subnet" "private" {
-  for_each = toset(local.azs)
+  for_each = toset(local.azs)==
 
   vpc_id            = aws_vpc.this.id
   availability_zone = each.value
