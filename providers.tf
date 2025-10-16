@@ -7,6 +7,7 @@ terraform {
 }
 
 provider "aws" {
-  region = var.region
+  region  = var.region
+  profile = var.profile
   # Credentials taken from AWS_PROFILE in your shell.
 }
