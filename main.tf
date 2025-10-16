@@ -52,9 +52,6 @@ locals {
       if subnet.az == az
     ])
   }
-
-  # AMI selection logic
-  ami_to_use = var.ami_id != "" ? var.ami_id : data.aws_ami.webapp.id
 }
 
 resource "random_id" "suffix" {
@@ -152,32 +149,6 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# Data source to find latest custom AMI
-data "aws_ami" "webapp" {
-  most_recent = true
-  owners      = ["self"]
-
-  filter {
-    name   = "name"
-    values = [var.ami_name_filter]
-  }
-
-  filter {
-    name   = "state"
-    values = ["available"]
-  }
-
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
-  }
-
-  filter {
-    name   = "root-device-type"
-    values = ["ebs"]
-  }
-}
-
 # Application Security Group
 resource "aws_security_group" "application" {
   name        = "${var.name_prefix}-${random_id.suffix.hex}-app-sg"
@@ -231,7 +202,7 @@ resource "aws_security_group" "application" {
 
 # EC2 Instance
 resource "aws_instance" "webapp" {
-  ami                    = local.ami_to_use
+  ami                    = var.ami_id
   instance_type          = var.instance_type
   subnet_id              = values(aws_subnet.public)[0].id
   vpc_security_group_ids = [aws_security_group.application.id]
