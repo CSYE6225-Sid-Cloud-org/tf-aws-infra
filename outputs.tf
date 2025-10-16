@@ -120,28 +120,13 @@ output "private_route_table_id" {
   value       = aws_route_table.private.id
 }
 
-# AMI Outputs
+# AMI Outputs (Simplified - no data source)
 output "ami_id_used" {
   description = "AMI ID used for EC2 instance"
-  value       = local.ami_to_use
+  value       = var.ami_id
 }
 
-output "ami_name" {
-  description = "Name of AMI used"
-  value       = var.ami_id != "" ? "Custom AMI (user-specified)" : data.aws_ami.webapp.name
-}
-
-output "ami_creation_date" {
-  description = "AMI creation date"
-  value       = var.ami_id != "" ? "N/A (custom AMI)" : data.aws_ami.webapp.creation_date
-}
-
-output "ami_description" {
-  description = "AMI description"
-  value       = var.ami_id != "" ? "N/A" : data.aws_ami.webapp.description
-}
-
-# EC2 Outputs
+# EC2 Instance Outputs
 output "instance_id" {
   description = "EC2 instance ID"
   value       = aws_instance.webapp.id
