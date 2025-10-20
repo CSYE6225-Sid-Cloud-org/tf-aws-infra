@@ -1,4 +1,4 @@
-# VPC Outputs
+# ---------------- VPC ----------------
 output "vpc_id" {
   description = "VPC ID"
   value       = aws_vpc.this.id
@@ -14,30 +14,30 @@ output "internet_gateway_id" {
   value       = aws_internet_gateway.this.id
 }
 
-# Availability Zone Outputs
-output "availability_zones_used" {
+# ------------- Availability Zones -------------
+output "azs_used" {
   description = "List of AZs used"
-  value       = distinct([for s in local.public_subnets : s.az])
+  value       = local.base_azs
 }
 
 output "total_availability_zones" {
   description = "Total AZs used"
-  value       = length(distinct([for s in local.public_subnets : s.az]))
+  value       = length(local.base_azs)
 }
 
 output "subnets_per_az" {
-  description = "Subnets per AZ"
+  description = "Count of subnets per AZ (public + private)"
   value       = local.subnets_per_az
 }
 
-# Subnet Outputs
+# ---------------- Subnets ----------------
 output "requested_subnet_pairs" {
-  description = "Subnet pairs requested"
+  description = "Public/private subnet pairs requested"
   value       = local.requested_subnet_pairs
 }
 
 output "total_subnets_created" {
-  description = "Total subnets created"
+  description = "Total subnets created (public + private)"
   value       = local.total_subnets_needed
 }
 
@@ -78,9 +78,9 @@ output "private_subnets_by_az" {
 }
 
 output "subnet_distribution" {
-  description = "Subnet distribution across AZs"
+  description = "Subnet distribution across AZs (calculated CIDRs)"
   value = {
-    for az in distinct([for s in local.public_subnets : s.az]) : az => {
+    for az in distinct([for s in values(local.public_subnets) : s.az]) : az => {
       public_subnets = [
         for k, s in local.public_subnets : {
           index = k
@@ -98,7 +98,7 @@ output "subnet_distribution" {
 }
 
 output "subnet_configuration" {
-  description = "Subnet config details"
+  description = "Subnet sizing details"
   value = {
     newbits_used            = local.final_newbits
     newbits_requested       = var.subnet_newbits
@@ -109,7 +109,7 @@ output "subnet_configuration" {
   }
 }
 
-# Route Table Outputs
+# ------------- Route Tables -------------
 output "public_route_table_id" {
   description = "Public route table ID"
   value       = aws_route_table.public.id
@@ -120,13 +120,12 @@ output "private_route_table_id" {
   value       = aws_route_table.private.id
 }
 
-# AMI Outputs (Simplified - no data source)
-output "ami_id_used" {
-  description = "AMI ID used for EC2 instance"
-  value       = var.ami_id
+# --------------- AMI / EC2 ---------------
+output "resolved_ami_id" {
+  description = "AMI ID resolved by SSM (fallback to latest by name)"
+  value       = local.ami_id
 }
 
-# EC2 Instance Outputs
 output "instance_id" {
   description = "EC2 instance ID"
   value       = aws_instance.webapp.id
@@ -142,19 +141,14 @@ output "instance_private_ip" {
   value       = aws_instance.webapp.private_ip
 }
 
-output "instance_state" {
-  description = "EC2 instance state"
-  value       = aws_instance.webapp.instance_state
-}
-
 output "application_url" {
   description = "Application health check URL"
-  value       = "http://${aws_instance.webapp.public_ip}:8080/healthz"
+  value       = "http://${aws_instance.webapp.public_ip}:${var.app_port}/healthz"
 }
 
 output "application_api_url" {
   description = "Application API base URL"
-  value       = "http://${aws_instance.webapp.public_ip}:8080"
+  value       = "http://${aws_instance.webapp.public_ip}:${var.app_port}"
 }
 
 output "ssh_command" {
