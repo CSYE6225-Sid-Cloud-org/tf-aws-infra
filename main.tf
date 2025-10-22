@@ -1,33 +1,27 @@
+# ---------- Data ----------
 data "aws_availability_zones" "available" {
   state = "available"
 }
 
+# ---------- Locals ----------
 locals {
-  # All available AZs in region
   available_azs      = data.aws_availability_zones.available.names
   available_az_count = length(local.available_azs)
 
-  # Use explicit list if provided; otherwise all available
   base_azs = length(var.az_names) > 0 ? var.az_names : local.available_azs
 
-  # Number of AZ pairs requested, capped by what exists
   requested_subnet_pairs = var.az_count > 0 ? min(var.az_count, length(local.base_azs)) : length(local.base_azs)
+  total_subnets_needed   = local.requested_subnet_pairs * 2
 
-  # Total subnets required (public+private per AZ)
-  total_subnets_needed = local.requested_subnet_pairs * 2
+  # ceil(log2(n))
+  min_newbits = ceil(log(local.total_subnets_needed, 2))
 
-  # Minimum newbits to fit that many subnets (ceil(log2(n)))
-  min_newbits = ceil(log(local.total_subnets_needed) / log(2))
-
-  # Max newbits allowed so that resulting subnet prefixes are <= /28
-  vpc_prefix           = tonumber(element(split(var.vpc_cidr, "/"), 1))
+  vpc_prefix           = tonumber(split("/", var.vpc_cidr)[1])
   max_possible_newbits = 28 - local.vpc_prefix
 
-  # Use user hint (var.subnet_newbits) but ensure enough blocks and cap by AWS limit
   calculated_newbits = var.subnet_newbits > 0 ? max(var.subnet_newbits, local.min_newbits) : local.min_newbits
   final_newbits      = min(local.calculated_newbits, local.max_possible_newbits)
 
-  # Distribute public/private subnets across AZs (even indices public, odd private)
   public_subnets = {
     for i in range(local.requested_subnet_pairs) : i => {
       az         = local.base_azs[i % length(local.base_azs)]
@@ -43,8 +37,16 @@ locals {
       subnet_num = i
     }
   }
+
+  subnets_per_az = {
+    for az in local.base_azs : az => length([
+      for s in concat(values(local.public_subnets), values(local.private_subnets)) : s
+      if s.az == az
+    ])
+  }
 }
 
+# ---------- VPC ----------
 resource "random_id" "suffix" {
   byte_length = 2
   keepers = {
@@ -57,15 +59,20 @@ resource "aws_vpc" "this" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
-  tags                 = merge({ Name = "${var.name_prefix}-${random_id.suffix.hex}-vpc" }, var.tags)
+
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-vpc"
+  }, var.tags)
 }
 
 resource "aws_internet_gateway" "this" {
   vpc_id = aws_vpc.this.id
-  tags   = merge({ Name = "${var.name_prefix}-${random_id.suffix.hex}-igw" }, var.tags)
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-igw"
+  }, var.tags)
 }
 
-# -------- Subnets: 1 public + 1 private per AZ --------
+# ---------- Subnets ----------
 resource "aws_subnet" "public" {
   for_each = local.public_subnets
 
@@ -97,10 +104,12 @@ resource "aws_subnet" "private" {
   }, var.tags)
 }
 
-# -------- Route tables + associations --------
+# ---------- Routing ----------
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.this.id
-  tags   = merge({ Name = "${var.name_prefix}-${random_id.suffix.hex}-rtb-public" }, var.tags)
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-rtb-public"
+  }, var.tags)
 }
 
 resource "aws_route" "public_internet" {
@@ -111,7 +120,9 @@ resource "aws_route" "public_internet" {
 
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.this.id
-  tags   = merge({ Name = "${var.name_prefix}-${random_id.suffix.hex}-rtb-private" }, var.tags)
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-rtb-private"
+  }, var.tags)
 }
 
 resource "aws_route_table_association" "public" {
@@ -126,7 +137,7 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# -------- Security Group (no DB port) --------
+# ---------- Security Group ----------
 resource "aws_security_group" "application" {
   name        = "${var.name_prefix}-${random_id.suffix.hex}-app-sg"
   description = "Security group for web application EC2 instances"
@@ -172,16 +183,19 @@ resource "aws_security_group" "application" {
     description = "All egress"
   }
 
-  tags = merge({ Name = "${var.name_prefix}-${random_id.suffix.hex}-app-sg" }, var.tags)
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-app-sg"
+  }, var.tags)
 }
 
-
-# -------- A5: AMI resolution (SSM → fallback by name) --------
+# ---------- AMI (SSM → fallback) ----------
 data "aws_ssm_parameter" "webapp_ami" {
-  name = var.ssm_latest_ami_parameter_name
+  count = var.ssm_latest_ami_parameter_name != "" ? 1 : 0
+  name  = var.ssm_latest_ami_parameter_name
 }
 
 data "aws_ami" "latest_webapp" {
+  count       = var.ssm_latest_ami_parameter_name == "" ? 1 : 0
   most_recent = true
   owners      = ["self"]
 
@@ -196,16 +210,21 @@ data "aws_ami" "latest_webapp" {
   }
 }
 
-
 locals {
-  ami_id = try(data.aws_ssm_parameter.webapp_ami.value, data.aws_ami.latest_webapp.id)
+  ami_id = try(
+    data.aws_ssm_parameter.webapp_ami[0].value,
+    length(data.aws_ami.latest_webapp) > 0 ? data.aws_ami.latest_webapp[0].id : null
+  )
 }
 
-# -------- EC2 Instance --------
+# ---------- EC2 ----------
 resource "aws_instance" "webapp" {
-  ami                    = local.ami_id
-  instance_type          = var.instance_type
-  subnet_id              = values(aws_subnet.public)[0].id
+  ami           = local.ami_id
+  instance_type = var.instance_type
+
+  # Pick first public subnet in stable order
+  subnet_id = sort([for s in aws_subnet.public : s.id])[0]
+
   vpc_security_group_ids = [aws_security_group.application.id]
   key_name               = var.key_name != "" ? var.key_name : null
 
@@ -217,14 +236,15 @@ resource "aws_instance" "webapp" {
 
   disable_api_termination = false
 
-  # Optional: kick systemd service (image already has it enabled)
   user_data = <<-EOF
               #!/bin/bash
               set -e
               systemctl start webapp.service || true
               EOF
 
-  tags = merge({ Name = "${var.name_prefix}-${random_id.suffix.hex}-webapp" }, var.tags)
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-webapp"
+  }, var.tags)
 
   depends_on = [
     aws_internet_gateway.this,
