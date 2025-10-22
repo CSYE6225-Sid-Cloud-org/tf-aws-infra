@@ -1,168 +1,104 @@
-# VPC Outputs
+# -------------------------
+# VPC & Routing
+# -------------------------
 output "vpc_id" {
-  description = "VPC ID"
+  description = "ID of the VPC"
   value       = aws_vpc.this.id
 }
 
 output "vpc_cidr" {
-  description = "VPC CIDR block"
+  description = "CIDR block of the VPC"
   value       = aws_vpc.this.cidr_block
 }
 
-output "internet_gateway_id" {
-  description = "Internet Gateway ID"
+output "igw_id" {
+  description = "ID of the Internet Gateway"
   value       = aws_internet_gateway.this.id
 }
 
-# Availability Zone Outputs
-output "availability_zones_used" {
-  description = "List of AZs used"
-  value       = distinct([for s in local.public_subnets : s.az])
-}
-
-output "total_availability_zones" {
-  description = "Total AZs used"
-  value       = length(distinct([for s in local.public_subnets : s.az]))
-}
-
-output "subnets_per_az" {
-  description = "Subnets per AZ"
-  value       = local.subnets_per_az
-}
-
-# Subnet Outputs
-output "requested_subnet_pairs" {
-  description = "Subnet pairs requested"
-  value       = local.requested_subnet_pairs
-}
-
-output "total_subnets_created" {
-  description = "Total subnets created"
-  value       = local.total_subnets_needed
-}
-
-output "public_subnet_ids" {
-  description = "Public subnet IDs"
-  value       = [for s in aws_subnet.public : s.id]
-}
-
-output "private_subnet_ids" {
-  description = "Private subnet IDs"
-  value       = [for s in aws_subnet.private : s.id]
-}
-
-output "public_subnets_by_az" {
-  description = "Public subnets grouped by AZ"
-  value = {
-    for az in distinct([for s in aws_subnet.public : s.availability_zone]) :
-    az => [
-      for s in aws_subnet.public : {
-        id   = s.id
-        cidr = s.cidr_block
-      } if s.availability_zone == az
-    ]
-  }
-}
-
-output "private_subnets_by_az" {
-  description = "Private subnets grouped by AZ"
-  value = {
-    for az in distinct([for s in aws_subnet.private : s.availability_zone]) :
-    az => [
-      for s in aws_subnet.private : {
-        id   = s.id
-        cidr = s.cidr_block
-      } if s.availability_zone == az
-    ]
-  }
-}
-
-output "subnet_distribution" {
-  description = "Subnet distribution across AZs"
-  value = {
-    for az in distinct([for s in local.public_subnets : s.az]) : az => {
-      public_subnets = [
-        for k, s in local.public_subnets : {
-          index = k
-          cidr  = cidrsubnet(var.vpc_cidr, local.final_newbits, s.cidr_index)
-        } if s.az == az
-      ]
-      private_subnets = [
-        for k, s in local.private_subnets : {
-          index = k
-          cidr  = cidrsubnet(var.vpc_cidr, local.final_newbits, s.cidr_index)
-        } if s.az == az
-      ]
-    }
-  }
-}
-
-output "subnet_configuration" {
-  description = "Subnet config details"
-  value = {
-    newbits_used            = local.final_newbits
-    newbits_requested       = var.subnet_newbits
-    newbits_minimum         = local.min_newbits
-    total_subnets           = local.total_subnets_needed
-    subnet_pairs            = local.requested_subnet_pairs
-    available_azs_in_region = length(local.available_azs)
-  }
-}
-
-# Route Table Outputs
 output "public_route_table_id" {
-  description = "Public route table ID"
+  description = "ID of the public route table"
   value       = aws_route_table.public.id
 }
 
 output "private_route_table_id" {
-  description = "Private route table ID"
+  description = "ID of the private route table"
   value       = aws_route_table.private.id
 }
 
-# AMI Outputs (Simplified - no data source)
-output "ami_id_used" {
-  description = "AMI ID used for EC2 instance"
-  value       = var.ami_id
+# -------------------------
+# AZs & Subnets
+# -------------------------
+output "azs_used" {
+  description = "Distinct list of Availability Zones used"
+  value       = distinct([for s in local.public_subnets : s.az])
 }
 
-# EC2 Instance Outputs
+output "requested_subnet_pairs" {
+  description = "Number of AZ pairs requested (1 public + 1 private per AZ)"
+  value       = local.requested_subnet_pairs
+}
+
+output "total_subnets_needed" {
+  description = "Total number of subnets required (public + private)"
+  value       = local.total_subnets_needed
+}
+
+output "newbits_used" {
+  description = "Final newbits used to derive subnet CIDRs"
+  value       = local.final_newbits
+}
+
+output "subnets_per_az" {
+  description = "Count of subnets (public + private) per AZ"
+  value       = local.subnets_per_az
+}
+
+output "public_subnet_ids" {
+  description = "IDs of the public subnets"
+  value       = [for s in aws_subnet.public : s.id]
+}
+
+output "private_subnet_ids" {
+  description = "IDs of the private subnets"
+  value       = [for s in aws_subnet.private : s.id]
+}
+
+# -------------------------
+# AMI & Instance
+# -------------------------
+output "resolved_ami_id" {
+  description = "AMI ID resolved via SSM (preferred) or latest self-owned AMI (fallback)"
+  value       = local.ami_id
+  sensitive   = true
+}
+
+output "application_security_group_id" {
+  description = "ID of the application security group"
+  value       = aws_security_group.application.id
+}
+
 output "instance_id" {
-  description = "EC2 instance ID"
+  description = "ID of the EC2 instance"
   value       = aws_instance.webapp.id
 }
 
 output "instance_public_ip" {
-  description = "EC2 public IP"
+  description = "Public IP address of the EC2 instance"
   value       = aws_instance.webapp.public_ip
 }
 
 output "instance_private_ip" {
-  description = "EC2 private IP"
+  description = "Private IP address of the EC2 instance"
   value       = aws_instance.webapp.private_ip
 }
 
-output "instance_state" {
-  description = "EC2 instance state"
-  value       = aws_instance.webapp.instance_state
-}
-
 output "application_url" {
-  description = "Application health check URL"
-  value       = "http://${aws_instance.webapp.public_ip}:8080/healthz"
-}
-
-output "application_api_url" {
-  description = "Application API base URL"
-  value       = "http://${aws_instance.webapp.public_ip}:8080"
+  description = "Health check URL for the deployed application"
+  value       = "http://${aws_instance.webapp.public_ip}:${var.app_port}/healthz"
 }
 
 output "ssh_command" {
-  description = "SSH command to connect"
+  description = "Quick SSH command (shown only if a key name is set)"
   value       = var.key_name != "" ? "ssh -i ${var.key_name}.pem ubuntu@${aws_instance.webapp.public_ip}" : "No SSH key configured"
-}
-
-output "application_security_group_id" {
-  description = "Application security group ID"
-  value       = aws_security_group.application.id
 }
