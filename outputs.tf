@@ -102,3 +102,24 @@ output "ssh_command" {
   description = "Quick SSH command (shown only if a key name is set)"
   value       = var.key_name != "" ? "ssh -i ${var.key_name}.pem ubuntu@${aws_instance.webapp.public_ip}" : "No SSH key configured"
 }
+
+output "rds_endpoint" {
+  description = "RDS instance endpoint"
+  value       = aws_db_instance.csye6225.endpoint
+}
+
+output "rds_address" {
+  description = "RDS instance address"
+  value       = aws_db_instance.csye6225.address
+}
+
+output "s3_bucket_name" {
+  description = "S3 bucket name for images"
+  value       = aws_s3_bucket.images.bucket
+}
+
+output "db_password" {
+  description = "RDS database password"
+  value       = random_password.db_password.result
+  sensitive   = true
+}

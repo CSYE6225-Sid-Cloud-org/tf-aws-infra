@@ -87,3 +87,15 @@ variable "ami_name_prefix" {
   type        = string
   default     = "csye6225_"
 }
+
+variable "db_name" {
+  description = "RDS database name"
+  type        = string
+  default     = "csye6225"
+}
+
+variable "db_username" {
+  description = "RDS master username"
+  type        = string
+  default     = "csye6225"
+}
