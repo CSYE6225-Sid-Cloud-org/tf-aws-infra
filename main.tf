@@ -137,7 +137,7 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# ---------- Security Group ----------
+# ---------- Security Groups ----------
 resource "aws_security_group" "application" {
   name        = "${var.name_prefix}-${random_id.suffix.hex}-app-sg"
   description = "Security group for web application EC2 instances"
@@ -188,6 +188,135 @@ resource "aws_security_group" "application" {
   }, var.tags)
 }
 
+resource "aws_security_group" "database" {
+  name        = "${var.name_prefix}-${random_id.suffix.hex}-db-sg"
+  description = "Security group for RDS PostgreSQL"
+  vpc_id      = aws_vpc.this.id
+
+  ingress {
+    from_port       = 5432
+    to_port         = 5432
+    protocol        = "tcp"
+    security_groups = [aws_security_group.application.id]
+    description     = "PostgreSQL from application"
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+    description = "All egress"
+  }
+
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-db-sg"
+  }, var.tags)
+}
+
+# ---------- S3 Bucket ----------
+resource "random_uuid" "s3_bucket" {
+  keepers = {
+    name_prefix = var.name_prefix
+  }
+}
+
+resource "aws_s3_bucket" "images" {
+  bucket        = random_uuid.s3_bucket.result
+  force_destroy = true
+
+  tags = merge({
+    Name = "${var.name_prefix}-images-bucket"
+  }, var.tags)
+}
+
+resource "aws_s3_bucket_public_access_block" "images" {
+  bucket = aws_s3_bucket.images.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "images" {
+  bucket = aws_s3_bucket.images.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "images" {
+  bucket = aws_s3_bucket.images.id
+
+  rule {
+    id     = "transition-to-ia"
+    status = "Enabled"
+
+    filter {} # Empty filter = apply to all objects
+
+    transition {
+      days          = 30
+      storage_class = "STANDARD_IA"
+    }
+  }
+}
+
+# ---------- RDS ----------
+resource "aws_db_subnet_group" "this" {
+  name       = "${var.name_prefix}-${random_id.suffix.hex}-db-subnet-group"
+  subnet_ids = [for s in aws_subnet.private : s.id]
+
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-db-subnet-group"
+  }, var.tags)
+}
+
+resource "aws_db_parameter_group" "postgres" {
+  name   = "${var.name_prefix}-${random_id.suffix.hex}-postgres16"
+  family = "postgres16"
+
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-postgres-params"
+  }, var.tags)
+}
+
+resource "random_password" "db_password" {
+  length           = 16
+  special          = true
+  override_special = "!#$%&*()-_=+[]{}<>:?" # Exclude /, @, ", and space
+}
+
+resource "aws_db_instance" "csye6225" {
+  identifier     = "csye6225"
+  engine         = "postgres"
+  engine_version = "16.6"
+  instance_class = "db.t3.micro"
+
+  allocated_storage = 20
+  storage_type      = "gp2"
+  storage_encrypted = true
+
+  db_name  = var.db_name
+  username = var.db_username
+  password = random_password.db_password.result
+
+  db_subnet_group_name   = aws_db_subnet_group.this.name
+  vpc_security_group_ids = [aws_security_group.database.id]
+  parameter_group_name   = aws_db_parameter_group.postgres.name
+
+  publicly_accessible = false
+  skip_final_snapshot = true
+  multi_az            = false
+
+  tags = merge({
+    Name = "csye6225-rds"
+  }, var.tags)
+}
+
 # ---------- AMI (SSM → fallback) ----------
 data "aws_ssm_parameter" "webapp_ami" {
   count = var.ssm_latest_ami_parameter_name != "" ? 1 : 0
@@ -217,15 +346,17 @@ locals {
   )
 }
 
-# ---------- EC2 ----------
+# ---------- EC2 (Updated - NO key pair creation) ----------
+
 resource "aws_instance" "webapp" {
   ami           = local.ami_id
   instance_type = var.instance_type
 
-  # Pick first public subnet in stable order
-  subnet_id = sort([for s in aws_subnet.public : s.id])[0]
+  user_data_replace_on_change = true
 
+  subnet_id              = sort([for s in aws_subnet.public : s.id])[0]
   vpc_security_group_ids = [aws_security_group.application.id]
+  iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
   key_name               = var.key_name != "" ? var.key_name : null
 
   root_block_device {
@@ -236,11 +367,16 @@ resource "aws_instance" "webapp" {
 
   disable_api_termination = false
 
-  user_data = <<-EOF
-              #!/bin/bash
-              set -e
-              systemctl start webapp.service || true
-              EOF
+  user_data = base64encode(templatefile("${path.module}/user-data.sh", {
+    db_username = var.db_username
+    db_password = random_password.db_password.result
+    db_host     = aws_db_instance.csye6225.address
+    db_port     = aws_db_instance.csye6225.port
+    db_name     = var.db_name
+    app_port    = var.app_port
+    s3_bucket   = aws_s3_bucket.images.bucket
+    aws_region  = var.region
+  }))
 
   tags = merge({
     Name = "${var.name_prefix}-${random_id.suffix.hex}-webapp"
@@ -248,6 +384,8 @@ resource "aws_instance" "webapp" {
 
   depends_on = [
     aws_internet_gateway.this,
-    aws_route_table_association.public
+    aws_route_table_association.public,
+    aws_db_instance.csye6225,
+    aws_cloudwatch_log_group.webapp_logs
   ]
 }
