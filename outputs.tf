@@ -123,3 +123,32 @@ output "db_password" {
   value       = random_password.db_password.result
   sensitive   = true
 }
+
+# ========================================
+# ROUTE53 / DOMAIN OUTPUTS
+# ========================================
+
+output "route53_zone_id" {
+  description = "Route53 hosted zone ID"
+  value       = data.aws_route53_zone.selected.zone_id
+}
+
+output "route53_zone_name" {
+  description = "Route53 hosted zone name"
+  value       = data.aws_route53_zone.selected.name
+}
+
+output "route53_nameservers" {
+  description = "Route53 nameservers - Configure these in Namecheap"
+  value       = data.aws_route53_zone.selected.name_servers
+}
+
+output "webapp_fqdn" {
+  description = "Application domain name"
+  value       = aws_route53_record.webapp.fqdn
+}
+
+output "webapp_domain_url" {
+  description = "Application health check URL via domain"
+  value       = "http://${aws_route53_record.webapp.name}:${var.app_port}/healthz"
+}
