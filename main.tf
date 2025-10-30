@@ -346,12 +346,7 @@ locals {
   )
 }
 
-# ---------- EC2 (Updated with CloudWatch) ----------
-resource "aws_key_pair" "webapp_key" {
-  count      = var.key_name != "" ? 1 : 0
-  key_name   = "${var.name_prefix}-${random_id.suffix.hex}-key"
-  public_key = file("C:/Users/siddh/.ssh/csye6225-key.pub")
-}
+# ---------- EC2 (Updated - NO key pair creation) ----------
 
 resource "aws_instance" "webapp" {
   ami           = local.ami_id
@@ -362,7 +357,7 @@ resource "aws_instance" "webapp" {
   subnet_id              = sort([for s in aws_subnet.public : s.id])[0]
   vpc_security_group_ids = [aws_security_group.application.id]
   iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
-  key_name               = var.key_name != "" ? aws_key_pair.webapp_key[0].key_name : null
+  key_name               = var.key_name != "" ? var.key_name : null
 
   root_block_device {
     volume_size           = 25
