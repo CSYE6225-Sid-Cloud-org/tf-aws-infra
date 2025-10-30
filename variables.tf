@@ -99,3 +99,15 @@ variable "db_username" {
   type        = string
   default     = "csye6225"
 }
+
+variable "domain_name" {
+  description = "Root domain name registered in Route53"
+  type        = string
+  default     = "siddhanth-pai.me"
+}
+
+variable "subdomain" {
+  description = "Subdomain prefix (leave empty for root domain)"
+  type        = string
+  default     = ""
+}
