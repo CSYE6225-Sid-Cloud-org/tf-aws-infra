@@ -99,8 +99,8 @@ output "application_url" {
 }
 
 output "ssh_command" {
-  description = "Quick SSH command (shown only if a key name is set)"
-  value       = var.key_name != "" ? "ssh -i ${var.key_name}.pem ubuntu@${aws_instance.webapp.public_ip}" : "No SSH key configured"
+  value       = "ssh -i C:/Users/siddh/.ssh/csye6225-key ec2-user@${aws_instance.webapp.public_ip}"
+  description = "Command to SSH into the instance"
 }
 
 output "rds_endpoint" {

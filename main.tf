@@ -285,8 +285,9 @@ resource "aws_db_parameter_group" "postgres" {
 }
 
 resource "random_password" "db_password" {
-  length  = 16
-  special = true
+  length           = 16
+  special          = true
+  override_special = "!#$%&*()-_=+[]{}<>:?" # Exclude /, @, ", and space
 }
 
 resource "aws_db_instance" "csye6225" {
@@ -313,65 +314,6 @@ resource "aws_db_instance" "csye6225" {
 
   tags = merge({
     Name = "csye6225-rds"
-  }, var.tags)
-}
-
-# ---------- IAM ----------
-resource "aws_iam_role" "ec2_s3_access" {
-  name = "${var.name_prefix}-${random_id.suffix.hex}-ec2-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Principal = {
-        Service = "ec2.amazonaws.com"
-      }
-      Action = "sts:AssumeRole"
-    }]
-  })
-
-  tags = merge({
-    Name = "${var.name_prefix}-${random_id.suffix.hex}-ec2-role"
-  }, var.tags)
-}
-
-resource "aws_iam_policy" "s3_access" {
-  name = "${var.name_prefix}-${random_id.suffix.hex}-s3-policy"
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = [
-        "s3:PutObject",
-        "s3:GetObject",
-        "s3:DeleteObject",
-        "s3:ListBucket"
-      ]
-      Resource = [
-        aws_s3_bucket.images.arn,
-        "${aws_s3_bucket.images.arn}/*"
-      ]
-    }]
-  })
-
-  tags = merge({
-    Name = "${var.name_prefix}-${random_id.suffix.hex}-s3-policy"
-  }, var.tags)
-}
-
-resource "aws_iam_role_policy_attachment" "ec2_s3" {
-  role       = aws_iam_role.ec2_s3_access.name
-  policy_arn = aws_iam_policy.s3_access.arn
-}
-
-resource "aws_iam_instance_profile" "ec2_profile" {
-  name = "${var.name_prefix}-${random_id.suffix.hex}-ec2-profile"
-  role = aws_iam_role.ec2_s3_access.name
-
-  tags = merge({
-    Name = "${var.name_prefix}-${random_id.suffix.hex}-ec2-profile"
   }, var.tags)
 }
 
@@ -404,15 +346,23 @@ locals {
   )
 }
 
-# ---------- EC2 ----------
+# ---------- EC2 (Updated with CloudWatch) ----------
+resource "aws_key_pair" "webapp_key" {
+  count      = var.key_name != "" ? 1 : 0
+  key_name   = "${var.name_prefix}-${random_id.suffix.hex}-key"
+  public_key = file("C:/Users/siddh/.ssh/csye6225-key.pub")
+}
+
 resource "aws_instance" "webapp" {
   ami           = local.ami_id
   instance_type = var.instance_type
 
+  user_data_replace_on_change = true
+
   subnet_id              = sort([for s in aws_subnet.public : s.id])[0]
   vpc_security_group_ids = [aws_security_group.application.id]
   iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
-  key_name               = var.key_name != "" ? var.key_name : null
+  key_name               = var.key_name != "" ? aws_key_pair.webapp_key[0].key_name : null
 
   root_block_device {
     volume_size           = 25
@@ -422,36 +372,16 @@ resource "aws_instance" "webapp" {
 
   disable_api_termination = false
 
-  user_data = <<-EOF
-              #!/bin/bash
-              set -e
-              
-              # Wait for RDS to be fully ready
-              sleep 30
-              
-              # Create .env file with RDS and S3 configuration
-              cat > /opt/csye6225/webapp/.env << 'ENVEOF'
-              DATABASE_URL=postgres://${var.db_username}:${random_password.db_password.result}@${aws_db_instance.csye6225.address}:${aws_db_instance.csye6225.port}/${var.db_name}
-              DB_HOST=${aws_db_instance.csye6225.address}
-              DB_PORT=${aws_db_instance.csye6225.port}
-              DB_NAME=${var.db_name}
-              DB_USER=${var.db_username}
-              DB_PASSWORD=${random_password.db_password.result}
-              DB_SSL=false
-              PORT=${var.app_port}
-              NODE_ENV=production
-              DB_SYNC_ALTER=true
-              BCRYPT_ROUNDS=12
-              S3_BUCKET_NAME=${aws_s3_bucket.images.bucket}
-              AWS_REGION=${var.region}
-              ENVEOF
-              
-              chown csye6225:csye6225 /opt/csye6225/webapp/.env
-              chmod 600 /opt/csye6225/webapp/.env
-              
-              # Restart application to pick up new .env
-              systemctl restart webapp.service
-              EOF
+  user_data = base64encode(templatefile("${path.module}/user-data.sh", {
+    db_username = var.db_username
+    db_password = random_password.db_password.result
+    db_host     = aws_db_instance.csye6225.address
+    db_port     = aws_db_instance.csye6225.port
+    db_name     = var.db_name
+    app_port    = var.app_port
+    s3_bucket   = aws_s3_bucket.images.bucket
+    aws_region  = var.region
+  }))
 
   tags = merge({
     Name = "${var.name_prefix}-${random_id.suffix.hex}-webapp"
@@ -460,6 +390,7 @@ resource "aws_instance" "webapp" {
   depends_on = [
     aws_internet_gateway.this,
     aws_route_table_association.public,
-    aws_db_instance.csye6225
+    aws_db_instance.csye6225,
+    aws_cloudwatch_log_group.webapp_logs
   ]
 }
