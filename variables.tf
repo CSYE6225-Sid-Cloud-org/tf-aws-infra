@@ -1,113 +1,105 @@
-variable "region" {
-  type    = string
-  default = "us-east-1"
+# ========================================
+# TERRAFORM OUTPUTS
+# ========================================
+
+output "vpc_id" {
+  value = aws_vpc.this.id
 }
 
-variable "aws_profile" {
-  type    = string
-  default = ""
+output "vpc_cidr" {
+  value = aws_vpc.this.cidr_block
 }
 
-variable "name_prefix" {
-  type    = string
-  default = "csye6225"
+# Subnets
+output "public_subnet_ids" {
+  value = [for s in aws_subnet.public : s.id]
 }
 
-variable "tags" {
-  type    = map(string)
-  default = {}
+output "private_subnet_ids" {
+  value = [for s in aws_subnet.private : s.id]
 }
 
-variable "vpc_cidr" {
-  type    = string
-  default = "10.0.0.0/16"
+# EC2
+output "instance_id" {
+  value = aws_instance.webapp.id
 }
 
-variable "az_names" {
-  description = "Optional explicit list of AZ names to use"
-  type        = list(string)
-  default     = []
+output "instance_public_ip" {
+  value = aws_instance.webapp.public_ip
 }
 
-variable "az_count" {
-  description = "How many AZs to use (each gets 1 public + 1 private)"
-  type        = number
-  default     = 3
+output "ami_id" {
+  value     = local.ami_id
+  sensitive = true
 }
 
-variable "subnet_newbits" {
-  description = "Newbits for cidrsubnet; 0 = auto"
-  type        = number
-  default     = 0
+# RDS
+output "rds_endpoint" {
+  value = aws_db_instance.csye6225.endpoint
 }
 
-variable "map_public_ip_on_launch" {
-  type    = bool
-  default = true
+output "rds_address" {
+  value = aws_db_instance.csye6225.address
 }
 
-variable "public_tier_tag" {
-  type    = string
-  default = "public"
+output "db_password" {
+  value     = random_password.db_password.result
+  sensitive = true
 }
 
-variable "private_tier_tag" {
-  type    = string
-  default = "private"
+# S3
+output "s3_bucket_name" {
+  value = aws_s3_bucket.images.bucket
 }
 
-variable "public_route_cidr" {
-  type    = string
-  default = "0.0.0.0/0"
+# Route53
+output "route53_zone_id" {
+  value = data.aws_route53_zone.selected.zone_id
 }
 
-variable "instance_type" {
-  type    = string
-  default = "t3.micro"
+output "webapp_fqdn" {
+  value = aws_route53_record.webapp.fqdn
 }
 
-variable "app_port" {
-  type    = number
-  default = 8080
+output "webapp_domain_url" {
+  value = "http://${aws_route53_record.webapp.name}:${var.app_port}/healthz"
 }
 
-variable "key_name" {
-  type    = string
-  default = ""
+# CloudWatch
+output "cloudwatch_log_group" {
+  value = aws_cloudwatch_log_group.webapp_logs.name
 }
 
-variable "ssm_latest_ami_parameter_name" {
-  description = "SSM param with latest AMI ID (leave empty to ignore)"
-  type        = string
-  default     = "/images/webapp/latest-ami-id"
-}
-
-variable "ami_name_prefix" {
-  description = "Prefix for fallback self-owned AMI search"
-  type        = string
-  default     = "csye6225_"
-}
-
-variable "db_name" {
-  description = "RDS database name"
-  type        = string
-  default     = "csye6225"
-}
-
-variable "db_username" {
-  description = "RDS master username"
-  type        = string
-  default     = "csye6225"
-}
-
-variable "domain_name" {
-  description = "Root domain name registered in Route53"
-  type        = string
-  default     = "siddhanth-pai.me"
-}
-
-variable "subdomain" {
-  description = "Subdomain prefix (leave empty for root domain)"
-  type        = string
-  default     = ""
+# Summary
+output "deployment_summary" {
+  value = <<-EOT
+  
+  ========================================
+  DEPLOYMENT COMPLETE
+  ========================================
+  
+  URL (IP):     http://${aws_instance.webapp.public_ip}:${var.app_port}/healthz
+  URL (Domain): http://${aws_route53_record.webapp.name}:${var.app_port}/healthz
+  
+  Database:     ${aws_db_instance.csye6225.endpoint}
+  S3 Bucket:    ${aws_s3_bucket.images.bucket}
+  
+  CloudWatch:   /aws/ec2/csye6225
+  Metrics:      CSYE6225/WebApp
+  
+  ========================================
+  COMMANDS
+  ========================================
+  
+  # View logs
+  aws logs tail /aws/ec2/csye6225 --follow --profile ${var.aws_profile}
+  
+  # List metrics
+  aws cloudwatch list-metrics --namespace CSYE6225/WebApp --profile ${var.aws_profile}
+  
+  # Get DB password
+  terraform output -raw db_password
+  
+  ========================================
+  EOT
 }
