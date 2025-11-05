@@ -1,9 +1,9 @@
 # ========================================
-# IAM ROLE FOR EC2 WITH CLOUDWATCH
+# IAM ROLE FOR EC2
 # ========================================
 
 resource "aws_iam_role" "ec2_cloudwatch_role" {
-  name = "${var.name_prefix}-${random_id.suffix.hex}-ec2-cloudwatch-role"
+  name = "${var.name_prefix}-${random_id.suffix.hex}-ec2-role"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -17,7 +17,7 @@ resource "aws_iam_role" "ec2_cloudwatch_role" {
   })
 
   tags = merge({
-    Name = "${var.name_prefix}-${random_id.suffix.hex}-ec2-cloudwatch-role"
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-ec2-role"
   }, var.tags)
 }
 
@@ -27,7 +27,7 @@ resource "aws_iam_role" "ec2_cloudwatch_role" {
 
 resource "aws_iam_policy" "s3_access" {
   name        = "${var.name_prefix}-${random_id.suffix.hex}-s3-policy"
-  description = "Allow EC2 to access S3 bucket for images"
+  description = "S3 access for image storage"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -57,7 +57,7 @@ resource "aws_iam_policy" "s3_access" {
 
 resource "aws_iam_policy" "cloudwatch_agent_policy" {
   name        = "${var.name_prefix}-${random_id.suffix.hex}-cloudwatch-policy"
-  description = "Policy for CloudWatch Agent to send logs and metrics"
+  description = "CloudWatch agent permissions"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -109,7 +109,7 @@ resource "aws_iam_policy" "cloudwatch_agent_policy" {
 }
 
 # ========================================
-# ATTACH POLICIES TO ROLE
+# ATTACH POLICIES
 # ========================================
 
 resource "aws_iam_role_policy_attachment" "ec2_s3_attach" {
