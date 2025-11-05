@@ -1,217 +1,344 @@
-TF AWS Infra — Assignment 4 (VPC + Subnets + Routes)
+# 🏗️ Terraform AWS Infrastructure - Assignment 7
 
-Infrastructure-as-Code for the networking baseline required by the assignment:
+Complete infrastructure-as-code for cloud-native web application with CloudWatch monitoring and Route53 DNS.
 
-1 VPC
+---
 
-3 public subnets (one per AZ)
+## 📋 **What This Creates**
 
-3 private subnets (one per AZ)
+- **VPC** with 3 public + 3 private subnets across 3 AZs
+- **Internet Gateway** with public routing
+- **Security Groups** for application and database
+- **RDS PostgreSQL 16** in private subnets
+- **S3 Bucket** (private, encrypted, lifecycle policy)
+- **EC2 Instance** from custom AMI with IAM role
+- **CloudWatch** log group for application logs
+- **Route53** A record pointing domain to EC2
+- **IAM Role** with S3 and CloudWatch permissions
 
-Internet Gateway
+---
 
-Public route table with 0.0.0.0/0 → IGW
+## 🧰 **Prerequisites**
 
-Private route table
+```bash
+terraform >= 1.6.0
+aws-cli >= 2.x
 
-No hard-coded values; fully parameterized for multiple VPCs in the same account/region.
-
-🧰 Prerequisites
-
-Terraform ≥ 1.6
-
-AWS CLI v2 (configured with profiles; no default profile)
-
-Git
-
-Access to your DEV and DEMO AWS member accounts
-
-Confirm installs:
-
-terraform -version
+# Verify
+terraform --version
 aws --version
-git --version
+```
 
-🔐 AWS CLI Profiles
+### **AWS CLI Profiles:**
 
-Configure once on your machine:
-
+```bash
+# Configure DEV profile
 aws configure --profile dev
+
+# Configure DEMO profile
 aws configure --profile demo
 
-# Verify:
+# Verify
 aws sts get-caller-identity --profile dev
 aws sts get-caller-identity --profile demo
+```
 
+---
 
-Always select a profile before running Terraform:
+## 🚀 **Deployment**
 
-# PowerShell (Windows)
-$env:AWS_PROFILE = "dev"   # or "demo"
+### **Deploy to DEV:**
 
-# macOS/Linux
-export AWS_PROFILE=dev     # or demo
+```bash
+# Set AWS profile
+export AWS_PROFILE=dev
 
-📁 Repository Layout
-.
-├─ .github/workflows/terraform-ci.yml   # CI: fmt + validate on PRs/pushes
-├─ .gitignore
-├─ README.md
-├─ main.tf
-├─ providers.tf
-├─ variables.tf
-└─ outputs.tf
-
-⚙️ Variables (no hard-coding)
-
-Key inputs:
-
-Variable	Type	Default	Notes
-region	string	"us-east-1"	Deployment region
-name_prefix	string	—	Required; keeps names unique (e.g., net-a4-dev)
-vpc_cidr	string	"10.10.0.0/16"	Must be non-overlapping if you create multiple VPCs
-az_count	number	3	Assignment requires 3 AZs
-az_names	list(string)	[]	Optional explicit AZs; otherwise first 3 available are used
-subnet_newbits	number	4	How subnets are carved from the VPC
-map_public_ip_on_launch	bool	true	Public subnet behavior
-public_route_cidr	string	"0.0.0.0/0"	Default route in public RT
-tags	map(string)	{}	Common tags (Owner, Course, Env, etc.)
-🧪 Provide Values (four easy options)
-
-Option A — *.auto.tfvars (recommended)
-Create dev.auto.tfvars (auto-loaded):
-
-region      = "us-east-1"
-name_prefix = "net-a4-dev"
-vpc_cidr    = "10.10.0.0/16"
-
-tags = {
-  Owner  = "YourName"
-  Course = "CSYE6225"
-  Env    = "dev"
-}
-
-
-Create a second file (e.g., dev2.auto.tfvars) for a second VPC:
-
-region      = "us-east-1"
-name_prefix = "net-a4-dev2"
-vpc_cidr    = "10.20.0.0/16"
-
-
-Option B — terraform.tfvars (auto-loaded, single stack)
-Option C — Environment variables (TF_VAR_*)
-Option D — CLI flags -var "name=value"
-
-▶️ Run (fmt → validate → init → plan → apply)
-
-With AWS_PROFILE set:
-
-terraform fmt -recursive
-terraform validate
+# Initialize
 terraform init
 
-# Using auto tfvars
+# Format and validate
+terraform fmt -recursive
+terraform validate
+
+# Plan
 terraform plan
-terraform apply -auto-approve
 
+# Apply
+terraform apply
 
-Create a 2nd VPC in the same account/region (non-overlapping CIDR + different prefix):
+# Type 'yes'
+```
 
-# If using a second tfvars file:
-terraform plan -var-file="dev2.auto.tfvars"
-terraform apply -auto-approve -var-file="dev2.auto.tfvars"
+### **Deploy to DEMO:**
 
+```bash
+# Switch profile
+export AWS_PROFILE=demo
 
-Destroy a stack:
+# Deploy
+terraform apply
+```
 
-terraform destroy -auto-approve
-# or
-terraform destroy -auto-approve -var-file="dev2.auto.tfvars"
+### **Destroy:**
 
-✅ What This Creates (per apply)
+```bash
+terraform destroy
+```
 
-VPC name_prefix-<rand>-vpc
+---
 
-3 public subnets (one per AZ)
+## ⚙️ **Configuration**
 
-3 private subnets (one per AZ)
+### **Environment Files:**
 
-IGW attached to the VPC
+The repository uses automatic environment switching via `.auto.tfvars` files:
 
-Public RT with route 0.0.0.0/0 → IGW
+**`dev.auto.tfvars`** (Development):
+- VPC CIDR: `10.0.0.0/16`
+- Domain: `dev.siddhanth-pai.me`
+- AWS Profile: `dev`
 
-Private RT, both RTs associated to the right subnets
+**`demo.auto.tfvars`** (Demo/Production):
+- VPC CIDR: `10.10.0.0/16`
+- Domain: `siddhanth-pai.me`
+- AWS Profile: `demo`
 
+### **Switching Environments:**
+
+```bash
+# For DEV
+export AWS_PROFILE=dev
+terraform apply
+# Automatically uses dev.auto.tfvars
+
+# For DEMO
+export AWS_PROFILE=demo
+terraform apply
+# Automatically uses demo.auto.tfvars
+```
+
+---
+
+## 📂 **Repository Structure**
+
+```
+tf-aws-infra/
+├── .github/workflows/
+│   └── terraform-ci.yml       # CI workflow
+├── main.tf                     # Core infrastructure
+├── variables.tf                # Variable definitions
+├── outputs.tf                  # Output values
+├── providers.tf                # Provider config
+├── iam.tf                      # IAM roles/policies
+├── cloudwatch.tf              # Log groups
+├── route53.tf                 # DNS config
+├── user-data.sh               # EC2 init script
+├── dev.auto.tfvars            # DEV environment
+├── demo.auto.tfvars           # DEMO environment
+├── .gitignore
+└── README.md
+```
+
+---
+
+## 🎯 **Common Commands**
+
+### **Terraform:**
+
+```bash
+# Initialize
+terraform init
+
+# Format code
+terraform fmt -recursive
+
+# Validate
+terraform validate
+
+# Plan changes
+terraform plan
+
+# Apply changes
+terraform apply
+
+# Show current state
+terraform show
+
+# List resources
+terraform state list
+
+# Get specific output
+terraform output instance_public_ip
+terraform output -raw db_password
+
+# Destroy all resources
+terraform destroy
+```
+
+### **AWS CLI:**
+
+```bash
+# View CloudWatch logs
+aws logs tail /aws/ec2/csye6225 --follow --profile dev
+
+# List CloudWatch metrics
+aws cloudwatch list-metrics --namespace CSYE6225/WebApp --profile dev
+
+# Get AMI from SSM
+aws ssm get-parameter --name /images/webapp/latest-ami-id --profile dev
+
+# List EC2 instances
+aws ec2 describe-instances --profile dev
+
+# List RDS instances
+aws rds describe-db-instances --profile dev
+
+# List S3 buckets
+aws s3 ls --profile dev
+```
+
+---
+
+## 🔍 **Key Variables**
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `region` | `us-east-1` | AWS region |
+| `aws_profile` | `""` | AWS CLI profile |
+| `name_prefix` | `csye6225` | Resource prefix |
+| `vpc_cidr` | `10.0.0.0/16` | VPC CIDR |
+| `az_count` | `3` | Number of AZs |
+| `instance_type` | `t3.micro` | EC2 type |
+| `app_port` | `8080` | App port |
+| `domain_name` | `siddhanth-pai.me` | Domain |
+| `subdomain` | `""` | Subdomain |
+
+---
+
+## 🐛 **Troubleshooting**
+
+### **AMI Not Found:**
+```bash
+# Check SSM parameter
+aws ssm get-parameter \
+  --name /images/webapp/latest-ami-id \
+  --profile dev
+
+# If missing, trigger AMI build via GitHub Actions
+```
+
+### **VPC CIDR Conflict:**
+```bash
+# Ensure different CIDRs
+# DEV:  10.0.0.0/16
+# DEMO: 10.10.0.0/16
+```
+
+### **Route53 Zone Not Found:**
+```bash
+# List hosted zones
+aws route53 list-hosted-zones --profile dev
+
+# Create if missing
+aws route53 create-hosted-zone \
+  --name siddhanth-pai.me \
+  --caller-reference $(date +%s) \
+  --profile dev
+```
+
+### **Health Check Returns 503:**
+```bash
+# SSH to instance
+ssh -i ~/.ssh/csye6225-key.pem ec2-user@<IP>
+
+# Check webapp service
+sudo systemctl status webapp
+
+# View logs
+sudo journalctl -u webapp -f
+sudo tail -f /var/log/webapp/csye6225.log
+
+# Check RDS connection
+nc -zv <RDS_ENDPOINT> 5432
+
+# Verify .env file
+sudo cat /opt/csye6225/webapp/.env
+```
+
+---
+
+## 📊 **Outputs After Apply**
+
+After running `terraform apply`, you'll see:
+
+```
 Outputs:
 
-vpc_id
+deployment_summary = <<-EOT
+  ========================================
+  DEPLOYMENT COMPLETE
+  ========================================
+  
+  URL (IP):     http://54.123.45.67:8080/healthz
+  URL (Domain): http://dev.siddhanth-pai.me:8080/healthz
+  
+  Database:     csye6225.xxxxx.us-east-1.rds.amazonaws.com:5432
+  S3 Bucket:    abc123-uuid-bucket-name
+  
+  CloudWatch:   /aws/ec2/csye6225
+  Metrics:      CSYE6225/WebApp
+  ========================================
+EOT
 
-public_subnet_ids
+instance_public_ip = "54.123.45.67"
+webapp_domain_url = "http://dev.siddhanth-pai.me:8080/healthz"
+```
 
-private_subnet_ids
+---
 
-🤖 CI: GitHub Actions
+## 🎓 **Assignment 7 Requirements**
 
-/.github/workflows/terraform-ci.yml runs on PRs & pushes to main:
+### **✅ Completed:**
+- [x] Route53 DNS configuration
+- [x] CloudWatch log group creation
+- [x] CloudWatch agent in AMI
+- [x] IAM role with CloudWatch permissions
+- [x] User-data configures CloudWatch agent
+- [x] Application logs to file
+- [x] Metrics sent to CloudWatch
+- [x] No hardcoded values
+- [x] Environment switching (dev/demo)
 
-terraform fmt -check -recursive
+---
 
-terraform init -backend=false
+## 🔐 **Security**
 
-terraform validate -no-color
+- **RDS** in private subnets (no internet access)
+- **S3** private bucket with encryption
+- **IAM roles** instead of access keys
+- **Security groups** with least privilege
+- **Random passwords** for RDS
 
-Branch Protection (Repo → Settings → Branches):
+---
 
-Require a pull request before merging
+## 📞 **Support**
 
-Dismiss stale approvals
+**Issues:** [GitHub Issues](https://github.com/CSYE6225-Sid-Cloud-org/tf-aws-infra/issues)
 
-Require status checks to pass
+**CloudWatch Console:**
+- Logs: `/aws/ec2/csye6225`
+- Metrics: `CSYE6225/WebApp`
 
-Require branches to be up to date
+---
 
-Add required check: Terraform CI / validate
+## 👨‍💻 **Author**
 
-If you don’t see the check to select, run the workflow once (Actions → Terraform CI → Run workflow).
+**Siddhanth Pai**  
+CSYE6225 - Cloud Computing  
+Northeastern University
 
-🧭 Demo Flow (as required)
+---
 
-Clone from GitHub main on a clean machine.
+## 📝 **License**
 
-Set AWS_PROFILE (dev or demo).
-
-terraform init && terraform validate
-
-terraform plan && terraform apply -auto-approve
-Show VPC, subnets, IGW, route tables in console.
-
-Create a second VPC in same region/account with a different name_prefix and non-overlapping vpc_cidr.
-
-terraform destroy -auto-approve to clean up.
-
-🛠️ Troubleshooting
-
-“No event triggers defined in on” in Actions
-Add push and workflow_dispatch to the workflow on: block.
-
-Credentials/profile issues
-Ensure AWS_PROFILE is set and aws sts get-caller-identity works.
-
-CIDR conflicts
-Pick non-overlapping VPC CIDRs (10.10.0.0/16, 10.20.0.0/16, etc.).
-
-Git error: “dubious ownership” on Windows
-Mark the path safe or re-clone as your user:
-
-git config --global --add safe.directory C:/path/to/repo
-
-📄 Notes
-
-This repo covers networking for Assignment 4.
-
-The Ubuntu 24.04 setup script for the web app should live in your web-app repo (not here).
-
-📚 License
-
-Private, coursework use only.
+Educational project for CSYE6225 course.
