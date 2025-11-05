@@ -5,7 +5,11 @@ exec > >(tee -a /var/log/user-data.log) 2>&1
 echo "========================================="
 echo "EC2 User Data Script - Assignment 7"
 echo "Start Time: $(date)"
-echo "Instance ID: $(ec2-metadata --instance-id | cut -d ' ' -f 2)"
+
+# Get instance ID using IMDSv2
+TOKEN=$(curl -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600" 2>/dev/null)
+INSTANCE_ID=$(curl -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id 2>/dev/null)
+echo "Instance ID: $INSTANCE_ID"
 echo "========================================="
 
 # Wait for RDS
@@ -22,7 +26,7 @@ DB_PORT=${db_port}
 DB_NAME=${db_name}
 DB_USER=${db_username}
 DB_PASSWORD=${db_password}
-DB_SSL=false
+DB_SSL=true
 PORT=${app_port}
 NODE_ENV=production
 DB_SYNC_ALTER=true
@@ -56,9 +60,11 @@ echo "✓ Log directory created"
 
 # Configure CloudWatch agent
 echo "[STEP 4] Configuring CloudWatch agent..."
-INSTANCE_ID=$(ec2-metadata --instance-id | cut -d " " -f 2)
-
-cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json << 'CWEOF'
+if [ -f /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]; then
+  echo "CloudWatch agent found, configuring..."
+  
+  # Create CloudWatch config
+  cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json << CWEOF
 {
   "agent": {
     "metrics_collection_interval": 60,
@@ -71,7 +77,7 @@ cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json << 'CWEO
         "collect_list": [{
           "file_path": "/var/log/webapp/csye6225.log",
           "log_group_name": "/aws/ec2/csye6225",
-          "log_stream_name": "{instance_id}",
+          "log_stream_name": "$INSTANCE_ID",
           "timezone": "UTC",
           "timestamp_format": "%Y-%m-%dT%H:%M:%S.%fZ"
         }]
@@ -88,29 +94,32 @@ cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json << 'CWEO
       }
     },
     "append_dimensions": {
-      "InstanceId": "$${aws:InstanceId}",
+      "InstanceId": "$INSTANCE_ID",
       "Environment": "production"
     }
   }
 }
 CWEOF
 
-echo "✓ CloudWatch config created"
+  echo "✓ CloudWatch config created"
+  
+  # Start CloudWatch agent
+  echo "[STEP 5] Starting CloudWatch agent..."
+  /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+    -a stop -m ec2 || true
 
-# Start CloudWatch agent
-echo "[STEP 5] Starting CloudWatch agent..."
-/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
-  -a stop -m ec2 || true
+  /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+    -a fetch-config -m ec2 -s \
+    -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
 
-/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
-  -a fetch-config -m ec2 -s \
-  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
-
-sleep 5
-if systemctl is-active --quiet amazon-cloudwatch-agent; then
-  echo "✓ CloudWatch agent started"
+  sleep 5
+  if systemctl is-active --quiet amazon-cloudwatch-agent; then
+    echo "✓ CloudWatch agent started"
+  else
+    echo "⚠ CloudWatch agent failed (non-critical)"
+  fi
 else
-  echo "✗ CloudWatch agent failed"
+  echo "⚠ CloudWatch agent not found - skipping (will need to be added to AMI)"
 fi
 
 # Restart webapp
@@ -149,4 +158,4 @@ echo "End Time: $(date)"
 echo "========================================="
 echo "Application: http://localhost:${app_port}/healthz"
 echo "CloudWatch Logs: /aws/ec2/csye6225"
-echo "========================================="
+echo "========================================"
