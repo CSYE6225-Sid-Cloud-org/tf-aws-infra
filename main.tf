@@ -1,9 +1,15 @@
-# ---------- Data ----------
+# ========================================
+# DATA SOURCES
+# ========================================
+
 data "aws_availability_zones" "available" {
   state = "available"
 }
 
-# ---------- Locals ----------
+# ========================================
+# LOCALS
+# ========================================
+
 locals {
   available_azs      = data.aws_availability_zones.available.names
   available_az_count = length(local.available_azs)
@@ -13,7 +19,6 @@ locals {
   requested_subnet_pairs = var.az_count > 0 ? min(var.az_count, length(local.base_azs)) : length(local.base_azs)
   total_subnets_needed   = local.requested_subnet_pairs * 2
 
-  # ceil(log2(n))
   min_newbits = ceil(log(local.total_subnets_needed, 2))
 
   vpc_prefix           = tonumber(split("/", var.vpc_cidr)[1])
@@ -46,7 +51,10 @@ locals {
   }
 }
 
-# ---------- VPC ----------
+# ========================================
+# RANDOM SUFFIX FOR UNIQUE NAMING
+# ========================================
+
 resource "random_id" "suffix" {
   byte_length = 2
   keepers = {
@@ -54,6 +62,10 @@ resource "random_id" "suffix" {
     vpc_cidr    = var.vpc_cidr
   }
 }
+
+# ========================================
+# VPC
+# ========================================
 
 resource "aws_vpc" "this" {
   cidr_block           = var.vpc_cidr
@@ -65,14 +77,22 @@ resource "aws_vpc" "this" {
   }, var.tags)
 }
 
+# ========================================
+# INTERNET GATEWAY
+# ========================================
+
 resource "aws_internet_gateway" "this" {
   vpc_id = aws_vpc.this.id
+
   tags = merge({
     Name = "${var.name_prefix}-${random_id.suffix.hex}-igw"
   }, var.tags)
 }
 
-# ---------- Subnets ----------
+# ========================================
+# PUBLIC SUBNETS
+# ========================================
+
 resource "aws_subnet" "public" {
   for_each = local.public_subnets
 
@@ -89,6 +109,10 @@ resource "aws_subnet" "public" {
   }, var.tags)
 }
 
+# ========================================
+# PRIVATE SUBNETS
+# ========================================
+
 resource "aws_subnet" "private" {
   for_each = local.private_subnets
 
@@ -104,9 +128,13 @@ resource "aws_subnet" "private" {
   }, var.tags)
 }
 
-# ---------- Routing ----------
+# ========================================
+# ROUTE TABLES
+# ========================================
+
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.this.id
+
   tags = merge({
     Name = "${var.name_prefix}-${random_id.suffix.hex}-rtb-public"
   }, var.tags)
@@ -120,10 +148,15 @@ resource "aws_route" "public_internet" {
 
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.this.id
+
   tags = merge({
     Name = "${var.name_prefix}-${random_id.suffix.hex}-rtb-private"
   }, var.tags)
 }
+
+# ========================================
+# ROUTE TABLE ASSOCIATIONS
+# ========================================
 
 resource "aws_route_table_association" "public" {
   for_each       = aws_subnet.public
@@ -137,84 +170,10 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# ---------- Security Groups ----------
-resource "aws_security_group" "application" {
-  name        = "${var.name_prefix}-${random_id.suffix.hex}-app-sg"
-  description = "Security group for web application EC2 instances"
-  vpc_id      = aws_vpc.this.id
+# ========================================
+# S3 BUCKET
+# ========================================
 
-  ingress {
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "SSH"
-  }
-
-  ingress {
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "HTTP"
-  }
-
-  ingress {
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "HTTPS"
-  }
-
-  ingress {
-    from_port   = var.app_port
-    to_port     = var.app_port
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "App"
-  }
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "All egress"
-  }
-
-  tags = merge({
-    Name = "${var.name_prefix}-${random_id.suffix.hex}-app-sg"
-  }, var.tags)
-}
-
-resource "aws_security_group" "database" {
-  name        = "${var.name_prefix}-${random_id.suffix.hex}-db-sg"
-  description = "Security group for RDS PostgreSQL"
-  vpc_id      = aws_vpc.this.id
-
-  ingress {
-    from_port       = 5432
-    to_port         = 5432
-    protocol        = "tcp"
-    security_groups = [aws_security_group.application.id]
-    description     = "PostgreSQL from application"
-  }
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-    description = "All egress"
-  }
-
-  tags = merge({
-    Name = "${var.name_prefix}-${random_id.suffix.hex}-db-sg"
-  }, var.tags)
-}
-
-# ---------- S3 Bucket ----------
 resource "random_uuid" "s3_bucket" {
   keepers = {
     name_prefix = var.name_prefix
@@ -256,7 +215,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "images" {
     id     = "transition-to-ia"
     status = "Enabled"
 
-    filter {} # Empty filter = apply to all objects
+    filter {}
 
     transition {
       days          = 30
@@ -265,7 +224,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "images" {
   }
 }
 
-# ---------- RDS ----------
+# ========================================
+# RDS SUBNET GROUP
+# ========================================
+
 resource "aws_db_subnet_group" "this" {
   name       = "${var.name_prefix}-${random_id.suffix.hex}-db-subnet-group"
   subnet_ids = [for s in aws_subnet.private : s.id]
@@ -274,6 +236,10 @@ resource "aws_db_subnet_group" "this" {
     Name = "${var.name_prefix}-${random_id.suffix.hex}-db-subnet-group"
   }, var.tags)
 }
+
+# ========================================
+# RDS PARAMETER GROUP
+# ========================================
 
 resource "aws_db_parameter_group" "postgres" {
   name   = "${var.name_prefix}-${random_id.suffix.hex}-postgres16"
@@ -284,11 +250,19 @@ resource "aws_db_parameter_group" "postgres" {
   }, var.tags)
 }
 
+# ========================================
+# RDS PASSWORD
+# ========================================
+
 resource "random_password" "db_password" {
   length           = 16
   special          = true
-  override_special = "!#$%&*()-_=+[]{}<>:?" # Exclude /, @, ", and space
+  override_special = "!$%*()-_=+[]<>:?"
 }
+
+# ========================================
+# RDS INSTANCE
+# ========================================
 
 resource "aws_db_instance" "csye6225" {
   identifier     = "csye6225"
@@ -317,7 +291,10 @@ resource "aws_db_instance" "csye6225" {
   }, var.tags)
 }
 
-# ---------- AMI (SSM → fallback) ----------
+# ========================================
+# AMI LOOKUP (SSM → Fallback)
+# ========================================
+
 data "aws_ssm_parameter" "webapp_ami" {
   count = var.ssm_latest_ami_parameter_name != "" ? 1 : 0
   name  = var.ssm_latest_ami_parameter_name
@@ -344,48 +321,4 @@ locals {
     data.aws_ssm_parameter.webapp_ami[0].value,
     length(data.aws_ami.latest_webapp) > 0 ? data.aws_ami.latest_webapp[0].id : null
   )
-}
-
-# ---------- EC2 (Updated - NO key pair creation) ----------
-
-resource "aws_instance" "webapp" {
-  ami           = local.ami_id
-  instance_type = var.instance_type
-
-  user_data_replace_on_change = true
-
-  subnet_id              = sort([for s in aws_subnet.public : s.id])[0]
-  vpc_security_group_ids = [aws_security_group.application.id]
-  iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
-  key_name               = var.key_name != "" ? var.key_name : null
-
-  root_block_device {
-    volume_size           = 25
-    volume_type           = "gp2"
-    delete_on_termination = true
-  }
-
-  disable_api_termination = false
-
-  user_data = base64encode(templatefile("${path.module}/user-data.sh", {
-    db_username = var.db_username
-    db_password = random_password.db_password.result
-    db_host     = aws_db_instance.csye6225.address
-    db_port     = aws_db_instance.csye6225.port
-    db_name     = var.db_name
-    app_port    = var.app_port
-    s3_bucket   = aws_s3_bucket.images.bucket
-    aws_region  = var.region
-  }))
-
-  tags = merge({
-    Name = "${var.name_prefix}-${random_id.suffix.hex}-webapp"
-  }, var.tags)
-
-  depends_on = [
-    aws_internet_gateway.this,
-    aws_route_table_association.public,
-    aws_db_instance.csye6225,
-    aws_cloudwatch_log_group.webapp_logs
-  ]
 }

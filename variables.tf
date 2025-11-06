@@ -111,3 +111,49 @@ variable "subdomain" {
   type        = string
   default     = ""
 }
+
+# ========================================
+# AUTO SCALING VARIABLES (NEW)
+# ========================================
+
+variable "asg_min_size" {
+  description = "Minimum number of instances in ASG"
+  type        = number
+  default     = 3
+}
+
+variable "asg_max_size" {
+  description = "Maximum number of instances in ASG"
+  type        = number
+  default     = 5
+}
+
+variable "asg_desired_capacity" {
+  description = "Desired number of instances in ASG"
+  type        = number
+  default     = 1
+}
+
+variable "asg_cooldown" {
+  description = "Cooldown period in seconds between scaling activities"
+  type        = number
+  default     = 60
+}
+
+variable "asg_health_check_grace_period" {
+  description = "Time in seconds to wait before checking instance health"
+  type        = number
+  default     = 300
+}
+
+variable "scale_up_cpu_threshold" {
+  description = "CPU threshold (%) to trigger scale up"
+  type        = number
+  default     = 5
+}
+
+variable "scale_down_cpu_threshold" {
+  description = "CPU threshold (%) to trigger scale down"
+  type        = number
+  default     = 3
+}
