@@ -1,7 +1,6 @@
 # ========================================
 # DEV ENVIRONMENT CONFIGURATION
 # ========================================
-# Automatically loaded when AWS_PROFILE=dev
 
 region      = "us-east-1"
 aws_profile = "dev"
@@ -19,14 +18,25 @@ ami_name_prefix               = "csye6225_"
 db_name     = "csye6225"
 db_username = "csye6225"
 
-# FIXED: Use root domain with subdomain prefix
+# DNS Configuration for DEV
 domain_name = "siddhanth-pai.me"
 subdomain   = "dev"
+
+# Auto Scaling Configuration
+asg_min_size                  = 3
+asg_max_size                  = 5
+asg_desired_capacity          = 1
+asg_cooldown                  = 60
+asg_health_check_grace_period = 300
+
+# Scaling Thresholds
+scale_up_cpu_threshold   = 5
+scale_down_cpu_threshold = 3
 
 tags = {
   Environment = "development"
   Owner       = "Siddhanth Pai"
   Course      = "CSYE6225"
-  Assignment  = "7"
+  Assignment  = "8"
   ManagedBy   = "Terraform"
 }
