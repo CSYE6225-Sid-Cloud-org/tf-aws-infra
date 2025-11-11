@@ -3,7 +3,7 @@ set -e
 exec > >(tee -a /var/log/user-data.log) 2>&1
 
 echo "========================================="
-echo "EC2 User Data Script - Assignment 7"
+echo "EC2 User Data Script - Assignment 8"
 echo "Start Time: $(date)"
 
 # Get instance ID using IMDSv2
@@ -16,10 +16,10 @@ echo "========================================="
 echo "[STEP 1] Waiting 60 seconds for RDS..."
 sleep 60
 
-# Create .env file
+# Create .env file - CRITICAL: No quotes around ENVEOF to allow variable substitution
 echo "[STEP 2] Creating .env file..."
 
-cat > /opt/csye6225/webapp/.env << 'ENVEOF'
+cat > /opt/csye6225/webapp/.env << ENVEOF
 DATABASE_URL=postgres://${db_username}:${db_password}@${db_host}:${db_port}/${db_name}
 DB_HOST=${db_host}
 DB_PORT=${db_port}
@@ -46,9 +46,23 @@ chmod 600 /opt/csye6225/webapp/.env
 if [ -f /opt/csye6225/webapp/.env ]; then
   echo "✓ .env created"
   ls -la /opt/csye6225/webapp/.env
+  
+  # DEBUG: Show first 3 lines (safe - no passwords there)
+  echo "Preview (first 3 lines):"
+  head -n 3 /opt/csye6225/webapp/.env
 else
   echo "✗ ERROR: .env not created"
   exit 1
+fi
+
+# Verify variables were substituted
+echo "[STEP 2.5] Verifying .env variables..."
+if grep -q '\$\{' /opt/csye6225/webapp/.env; then
+  echo "✗ ERROR: .env contains unsubstituted variables!"
+  grep '\$\{' /opt/csye6225/webapp/.env | head -5
+  exit 1
+else
+  echo "✓ .env variables properly substituted"
 fi
 
 # Create log directory
@@ -119,7 +133,7 @@ CWEOF
     echo "⚠ CloudWatch agent failed (non-critical)"
   fi
 else
-  echo "⚠ CloudWatch agent not found - skipping (will need to be added to AMI)"
+  echo "⚠ CloudWatch agent not found - skipping"
 fi
 
 # Restart webapp
@@ -144,6 +158,7 @@ sleep 5
 
 for i in {1..10}; do
   if curl -f http://localhost:${app_port}/healthz; then
+    echo ""
     echo "✓ Health check PASSED"
     break
   else

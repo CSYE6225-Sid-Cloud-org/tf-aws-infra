@@ -131,7 +131,7 @@ variable "asg_max_size" {
 variable "asg_desired_capacity" {
   description = "Desired number of instances in ASG"
   type        = number
-  default     = 1
+  default     = 4
 }
 
 variable "asg_cooldown" {
