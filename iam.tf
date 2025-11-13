@@ -134,3 +134,72 @@ resource "aws_iam_instance_profile" "ec2_profile" {
     Name = "${var.name_prefix}-${random_id.suffix.hex}-ec2-profile"
   }, var.tags)
 }
+
+# ========================================
+# SNS PUBLISH POLICY FOR EC2
+# ========================================
+
+resource "aws_iam_policy" "sns_publish" {
+  name        = "${var.name_prefix}-${random_id.suffix.hex}-sns-publish-policy"
+  description = "Allow EC2 to publish to SNS topic"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "sns:Publish"
+      ]
+      Resource = aws_sns_topic.user_verification.arn
+    }]
+  })
+
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-sns-publish-policy"
+  }, var.tags)
+}
+
+resource "aws_iam_role_policy_attachment" "ec2_sns_attach" {
+  role       = aws_iam_role.ec2_cloudwatch_role.name
+  policy_arn = aws_iam_policy.sns_publish.arn
+}
+
+# ========================================
+# SECRETS MANAGER READ POLICY FOR EC2
+# ========================================
+
+resource "aws_iam_policy" "secrets_manager_read" {
+  name        = "${var.name_prefix}-${random_id.suffix.hex}-secrets-read-policy"
+  description = "Allow EC2 to read database password from Secrets Manager"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:GetSecretValue",
+          "secretsmanager:DescribeSecret"
+        ]
+        Resource = aws_secretsmanager_secret.db_password.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "kms:Decrypt",
+          "kms:DescribeKey"
+        ]
+        Resource = aws_kms_key.secrets_db.arn
+      }
+    ]
+  })
+
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-secrets-read-policy"
+  }, var.tags)
+}
+
+resource "aws_iam_role_policy_attachment" "ec2_secrets_attach" {
+  role       = aws_iam_role.ec2_cloudwatch_role.name
+  policy_arn = aws_iam_policy.secrets_manager_read.arn
+}

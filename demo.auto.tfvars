@@ -33,6 +33,9 @@ asg_health_check_grace_period = 300
 scale_up_cpu_threshold   = 5
 scale_down_cpu_threshold = 3
 
+# Lambda Configuration
+lambda_from_email = "noreply@siddhanth-pai.me"
+
 tags = {
   Environment = "demo"
   Owner       = "Siddhanth Pai"
