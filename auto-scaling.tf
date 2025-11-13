@@ -25,19 +25,22 @@ resource "aws_launch_template" "webapp" {
       volume_size           = 25
       volume_type           = "gp2"
       delete_on_termination = true
-      encrypted             = false
+      encrypted             = true
+      kms_key_id            = aws_kms_key.ec2.arn
     }
   }
 
   user_data = base64encode(templatefile("${path.module}/user-data.sh", {
-    db_username = var.db_username
-    db_password = random_password.db_password.result
-    db_host     = aws_db_instance.csye6225.address
-    db_port     = aws_db_instance.csye6225.port
-    db_name     = var.db_name
-    app_port    = var.app_port
-    s3_bucket   = aws_s3_bucket.images.bucket
-    aws_region  = var.region
+    db_username   = var.db_username
+    db_password   = random_password.db_password.result
+    db_host       = aws_db_instance.csye6225.address
+    db_port       = aws_db_instance.csye6225.port
+    db_name       = var.db_name
+    app_port      = var.app_port
+    s3_bucket     = aws_s3_bucket.images.bucket
+    aws_region    = var.region
+    sns_topic_arn = aws_sns_topic.user_verification.arn
+    secret_arn    = aws_secretsmanager_secret.db_password.arn
   }))
 
   metadata_options {

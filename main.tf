@@ -198,12 +198,15 @@ resource "aws_s3_bucket_public_access_block" "images" {
   restrict_public_buckets = true
 }
 
+# REPLACE the existing aws_s3_bucket_server_side_encryption_configuration with:
+
 resource "aws_s3_bucket_server_side_encryption_configuration" "images" {
   bucket = aws_s3_bucket.images.id
 
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      kms_master_key_id = aws_kms_key.s3.arn
+      sse_algorithm     = "aws:kms"
     }
   }
 }
@@ -264,6 +267,8 @@ resource "random_password" "db_password" {
 # RDS INSTANCE
 # ========================================
 
+# REPLACE the existing aws_db_instance.csye6225 with this:
+
 resource "aws_db_instance" "csye6225" {
   identifier     = "csye6225"
   engine         = "postgres"
@@ -273,6 +278,7 @@ resource "aws_db_instance" "csye6225" {
   allocated_storage = 20
   storage_type      = "gp2"
   storage_encrypted = true
+  kms_key_id        = aws_kms_key.rds.arn # ADD THIS LINE
 
   db_name  = var.db_name
   username = var.db_username

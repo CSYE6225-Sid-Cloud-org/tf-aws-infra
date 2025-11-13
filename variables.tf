@@ -157,3 +157,8 @@ variable "scale_down_cpu_threshold" {
   type        = number
   default     = 3
 }
+variable "lambda_from_email" {
+  description = "From email address for Lambda verification emails"
+  type        = string
+  default     = "noreply@siddhanth-pai.me"
+}
