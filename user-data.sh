@@ -3,7 +3,7 @@ set -e
 exec > >(tee -a /var/log/user-data.log) 2>&1
 
 echo "========================================="
-echo "EC2 User Data Script - Assignment 9"
+echo "EC2 User Data Script - Assignment 8"
 echo "Start Time: $(date)"
 
 # Get instance ID using IMDSv2
@@ -16,52 +16,16 @@ echo "========================================="
 echo "[STEP 1] Waiting 60 seconds for RDS to be ready..."
 sleep 60
 
-# Retrieve database password from Secrets Manager
-echo "[STEP 2] Retrieving database password from Secrets Manager..."
-
-SECRET_JSON=$(aws secretsmanager get-secret-value \
-  --secret-id "${secret_arn}" \
-  --region ${aws_region} \
-  --query SecretString \
-  --output text 2>&1)
-
-if [ $? -ne 0 ]; then
-  echo "[ERROR] Failed to retrieve secret from Secrets Manager"
-  echo "Secret ARN: ${secret_arn}"
-  echo "Error: $SECRET_JSON"
-  exit 1
-fi
-
-# Parse secret JSON
-DB_USERNAME=$(echo $SECRET_JSON | jq -r '.username')
-DB_PASSWORD=$(echo $SECRET_JSON | jq -r '.password')
-DB_HOST=$(echo $SECRET_JSON | jq -r '.host')
-DB_PORT=$(echo $SECRET_JSON | jq -r '.port')
-DB_NAME=$(echo $SECRET_JSON | jq -r '.dbname')
-
-# Validate parsed values
-if [ -z "$DB_USERNAME" ] || [ -z "$DB_PASSWORD" ] || [ -z "$DB_HOST" ]; then
-  echo "[ERROR] Failed to parse database credentials from secret"
-  echo "Secret JSON: $SECRET_JSON"
-  exit 1
-fi
-
-echo "[SUCCESS] Database credentials retrieved from Secrets Manager"
-echo "  - DB Host: $DB_HOST"
-echo "  - DB Port: $DB_PORT"
-echo "  - DB Name: $DB_NAME"
-echo "  - DB User: $DB_USERNAME"
-
-# Create .env file
-echo "[STEP 3] Creating .env file..."
+# Create .env file - CRITICAL: No quotes around ENVEOF to allow variable substitution
+echo "[STEP 2] Creating .env file..."
 
 cat > /opt/csye6225/webapp/.env << ENVEOF
-DATABASE_URL=postgres://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME
-DB_HOST=$DB_HOST
-DB_PORT=$DB_PORT
-DB_NAME=$DB_NAME
-DB_USER=$DB_USERNAME
-DB_PASSWORD=$DB_PASSWORD
+DATABASE_URL=postgres://${db_username}:${db_password}@${db_host}:${db_port}/${db_name}
+DB_HOST=${db_host}
+DB_PORT=${db_port}
+DB_NAME=${db_name}
+DB_USER=${db_username}
+DB_PASSWORD=${db_password}
 DB_SSL=true
 PORT=${app_port}
 NODE_ENV=production
@@ -85,9 +49,23 @@ chmod 600 /opt/csye6225/webapp/.env
 if [ -f /opt/csye6225/webapp/.env ]; then
   echo "[SUCCESS] .env file created successfully"
   ls -la /opt/csye6225/webapp/.env
+  
+  # DEBUG: Show first 3 lines (safe - no passwords there)
+  echo "Preview (first 3 lines):"
+  head -n 3 /opt/csye6225/webapp/.env
 else
   echo "[ERROR] Failed to create .env file"
   exit 1
+fi
+
+# Verify variables were substituted
+echo "[STEP 2.5] Verifying .env variables..."
+if grep -q '\$\{' /opt/csye6225/webapp/.env; then
+  echo "✗ ERROR: .env contains unsubstituted variables!"
+  grep '\$\{' /opt/csye6225/webapp/.env | head -5
+  exit 1
+else
+  echo "✓ .env variables properly substituted"
 fi
 
 # Create log directory
@@ -167,7 +145,7 @@ CWEOF
     systemctl status amazon-cloudwatch-agent --no-pager || true
   fi
 else
-  echo "[WARNING] CloudWatch agent not found - skipping (non-critical)"
+  echo "⚠ CloudWatch agent not found - skipping"
 fi
 
 # Restart webapp service
@@ -199,11 +177,9 @@ sleep 5
 HEALTH_CHECK_PASSED=false
 
 for i in {1..10}; do
-  echo "[INFO] Health check attempt $i/10..."
-  
-  if curl -f -s http://localhost:${app_port}/healthz > /dev/null 2>&1; then
-    echo "[SUCCESS] Health check PASSED"
-    HEALTH_CHECK_PASSED=true
+  if curl -f http://localhost:${app_port}/healthz; then
+    echo ""
+    echo "✓ Health check PASSED"
     break
   else
     echo "[WARNING] Health check attempt $i/10 failed, retrying in 3 seconds..."

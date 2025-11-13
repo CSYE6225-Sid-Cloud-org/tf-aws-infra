@@ -25,7 +25,7 @@ subdomain   = "dev"
 # Auto Scaling Configuration
 asg_min_size                  = 3
 asg_max_size                  = 5
-asg_desired_capacity          = 1
+asg_desired_capacity          = 3
 asg_cooldown                  = 60
 asg_health_check_grace_period = 300
 
