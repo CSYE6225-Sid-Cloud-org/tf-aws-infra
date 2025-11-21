@@ -97,6 +97,45 @@ resource "aws_iam_policy" "lambda_dynamodb" {
     Name = "${var.name_prefix}-${random_id.suffix.hex}-lambda-dynamodb-policy"
   }, var.tags)
 }
+# ========================================
+# LAMBDA POLICY FOR SECRETS MANAGER (EMAIL)
+# ========================================
+
+resource "aws_iam_policy" "lambda_secrets_email" {
+  name        = "${var.name_prefix}-${random_id.suffix.hex}-lambda-secrets-email"
+  description = "Secrets Manager permissions for email service credentials"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:GetSecretValue",
+          "secretsmanager:DescribeSecret"
+        ]
+        Resource = aws_secretsmanager_secret.sendgrid_api_key.arn
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "kms:Decrypt",
+          "kms:DescribeKey"
+        ]
+        Resource = aws_kms_key.secrets_email.arn
+      }
+    ]
+  })
+
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-lambda-secrets-email-policy"
+  }, var.tags)
+}
+
+resource "aws_iam_role_policy_attachment" "lambda_secrets_email_attach" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.lambda_secrets_email.arn
+}
 
 # ========================================
 # ATTACH POLICIES TO LAMBDA ROLE
@@ -116,6 +155,7 @@ resource "aws_iam_role_policy_attachment" "lambda_dynamodb_attach" {
   role       = aws_iam_role.lambda_execution.name
   policy_arn = aws_iam_policy.lambda_dynamodb.arn
 }
+
 
 # ========================================
 # DYNAMODB TABLE FOR EMAIL TRACKING
@@ -158,10 +198,11 @@ resource "aws_lambda_function" "email_verification" {
 
   environment {
     variables = {
-      FROM_EMAIL       = var.lambda_from_email
-      DOMAIN_NAME      = var.subdomain != "" ? "${var.subdomain}.${var.domain_name}" : var.domain_name
-      DYNAMODB_TABLE   = aws_dynamodb_table.email_tracking.name
-      AWS_REGION_PARAM = var.region
+      FROM_EMAIL          = var.lambda_from_email
+      DOMAIN_NAME         = var.subdomain != "" ? "${var.subdomain}.${var.domain_name}" : var.domain_name
+      DYNAMODB_TABLE      = aws_dynamodb_table.email_tracking.name
+      AWS_REGION_PARAM    = var.region
+      SENDGRID_SECRET_ARN = aws_secretsmanager_secret.sendgrid_api_key.arn
     }
   }
 

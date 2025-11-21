@@ -35,11 +35,15 @@ scale_down_cpu_threshold = 3
 
 # Lambda Configuration
 lambda_from_email = "noreply@siddhanth-pai.me"
+
+# SSL Configuration (Assignment 9)
+# Using ACM auto-generated certificate via DNS validation
+enable_https = true
+
 tags = {
   Environment = "development"
   Owner       = "Siddhanth Pai"
   Course      = "CSYE6225"
-  Assignment  = "8"
+  Assignment  = "9"
   ManagedBy   = "Terraform"
 }
-

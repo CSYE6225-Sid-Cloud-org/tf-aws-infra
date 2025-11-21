@@ -25,3 +25,26 @@ resource "aws_secretsmanager_secret_version" "db_password" {
     dbname   = var.db_name
   })
 }
+
+# ========================================
+# SECRETS MANAGER - SENDGRID API KEY
+# ========================================
+
+resource "aws_secretsmanager_secret" "sendgrid_api_key" {
+  name                    = "${var.name_prefix}-${random_id.suffix.hex}-sendgrid-api-key"
+  description             = "SendGrid API key for email verification"
+  kms_key_id              = aws_kms_key.secrets_email.arn
+  recovery_window_in_days = 7
+
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-sendgrid-api-key"
+  }, var.tags)
+}
+
+resource "aws_secretsmanager_secret_version" "sendgrid_api_key" {
+  secret_id = aws_secretsmanager_secret.sendgrid_api_key.id
+
+  secret_string = jsonencode({
+    api_key = var.sendgrid_api_key
+  })
+}

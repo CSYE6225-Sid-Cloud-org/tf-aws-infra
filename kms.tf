@@ -176,3 +176,60 @@ resource "aws_kms_alias" "sns" {
 # ========================================
 
 data "aws_caller_identity" "current" {}
+# ========================================
+# KMS KEY FOR SECRETS MANAGER (EMAIL SERVICE)
+# ========================================
+
+resource "aws_kms_key" "secrets_email" {
+  description             = "KMS key for email service credentials in Secrets Manager"
+  deletion_window_in_days = 10
+  enable_key_rotation     = true
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "Enable IAM User Permissions"
+        Effect = "Allow"
+        Principal = {
+          AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"
+        }
+        Action   = "kms:*"
+        Resource = "*"
+      },
+      {
+        Sid    = "Allow Lambda to decrypt"
+        Effect = "Allow"
+        Principal = {
+          AWS = aws_iam_role.lambda_execution.arn
+        }
+        Action = [
+          "kms:Decrypt",
+          "kms:DescribeKey"
+        ]
+        Resource = "*"
+      },
+      {
+        Sid    = "Allow Secrets Manager"
+        Effect = "Allow"
+        Principal = {
+          Service = "secretsmanager.amazonaws.com"
+        }
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+
+  tags = merge({
+    Name = "${var.name_prefix}-${random_id.suffix.hex}-secrets-email-kms"
+  }, var.tags)
+}
+
+resource "aws_kms_alias" "secrets_email" {
+  name          = "alias/${var.name_prefix}-${random_id.suffix.hex}-secrets-email"
+  target_key_id = aws_kms_key.secrets_email.key_id
+}

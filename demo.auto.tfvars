@@ -36,10 +36,15 @@ scale_down_cpu_threshold = 3
 # Lambda Configuration
 lambda_from_email = "noreply@siddhanth-pai.me"
 
+# SSL Configuration (Assignment 9)
+# Using imported PositiveSSL certificate from Namecheap
+# Set to false until certificate is imported to ACM
+enable_https = false
+
 tags = {
   Environment = "demo"
   Owner       = "Siddhanth Pai"
   Course      = "CSYE6225"
-  Assignment  = "8"
+  Assignment  = "9"
   ManagedBy   = "Terraform"
 }
