@@ -102,11 +102,11 @@ fi
 # Verify no unsubstituted variables
 echo "[STEP 3.5] Verifying .env variables..."
 if grep -q 'PLACEHOLDER' /opt/csye6225/webapp/.env; then
-  echo "❌ ERROR: .env contains PLACEHOLDER values!"
+  echo "[ERROR] .env contains PLACEHOLDER values!"
   grep 'PLACEHOLDER' /opt/csye6225/webapp/.env | head -5
   exit 1
 else
-  echo "✅ .env variables properly set"
+  echo "[SUCCESS] .env variables properly set"
 fi
 
 # Create log directory
@@ -138,8 +138,7 @@ if [ -f /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]; then
           "file_path": "/var/log/webapp/csye6225.log",
           "log_group_name": "/aws/ec2/csye6225",
           "log_stream_name": "$INSTANCE_ID",
-          "timezone": "UTC",
-          "timestamp_format": "%Y-%m-%dT%H:%M:%S.%fZ"
+          "timezone": "UTC"
         }]
       }
     }
@@ -161,7 +160,7 @@ if [ -f /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]; then
 }
 CWEOF
 
-  echo "[SUCCESS] CloudWatch config created"
+  echo "[SUCCESS] CloudWatch config created (timestamp auto-detect enabled)"
   
   # Start CloudWatch agent
   echo "[STEP 6] Starting CloudWatch agent..."
@@ -186,7 +185,7 @@ CWEOF
     systemctl status amazon-cloudwatch-agent --no-pager || true
   fi
 else
-  echo "⚠ CloudWatch agent not found - skipping"
+  echo "[WARNING] CloudWatch agent not found - skipping"
 fi
 
 # Restart webapp service
@@ -218,7 +217,7 @@ sleep 5
 for i in {1..10}; do
   if curl -f http://localhost:${app_port}/healthz 2>/dev/null; then
     echo ""
-    echo "✅ Health check PASSED"
+    echo "[SUCCESS] Health check PASSED"
     break
   else
     echo "[WARNING] Health check attempt $i/10 failed, retrying in 3 seconds..."
