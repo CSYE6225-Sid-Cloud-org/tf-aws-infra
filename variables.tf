@@ -113,7 +113,7 @@ variable "subdomain" {
 }
 
 # ========================================
-# AUTO SCALING VARIABLES (NEW)
+# AUTO SCALING VARIABLES
 # ========================================
 
 variable "asg_min_size" {
@@ -157,8 +157,30 @@ variable "scale_down_cpu_threshold" {
   type        = number
   default     = 3
 }
+
+# ========================================
+# LAMBDA & EMAIL VARIABLES
+# ========================================
+
 variable "lambda_from_email" {
   description = "From email address for Lambda verification emails"
   type        = string
   default     = "noreply@siddhanth-pai.me"
+}
+
+variable "sendgrid_api_key" {
+  description = "SendGrid API key (placeholder - using SES instead)"
+  type        = string
+  default     = "PLACEHOLDER_NOT_USED"
+  sensitive   = true
+}
+
+# ========================================
+# SSL CONFIGURATION
+# ========================================
+
+variable "enable_https" {
+  description = "Enable HTTPS listener (requires valid SSL certificate in ACM)"
+  type        = bool
+  default     = false
 }

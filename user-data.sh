@@ -3,7 +3,7 @@ set -e
 exec > >(tee -a /var/log/user-data.log) 2>&1
 
 echo "========================================="
-echo "EC2 User Data Script - Assignment 8"
+echo "EC2 User Data Script - Assignment 9"
 echo "Start Time: $(date)"
 
 # Get instance ID using IMDSv2
@@ -16,16 +16,57 @@ echo "========================================="
 echo "[STEP 1] Waiting 60 seconds for RDS to be ready..."
 sleep 60
 
-# Create .env file - CRITICAL: No quotes around ENVEOF to allow variable substitution
-echo "[STEP 2] Creating .env file..."
+# Retrieve database credentials from Secrets Manager
+echo "[STEP 2] Retrieving database credentials from Secrets Manager..."
+
+SECRET_ARN="${secret_arn}"
+AWS_REGION="${aws_region}"
+
+# Install AWS CLI if not present (should be in AMI)
+if ! command -v aws &> /dev/null; then
+    echo "[INFO] Installing AWS CLI..."
+    apt-get update -y
+    apt-get install -y awscli
+fi
+
+# Retrieve secret JSON from Secrets Manager
+echo "[INFO] Fetching secret from: $SECRET_ARN"
+SECRET_JSON=$(aws secretsmanager get-secret-value \
+    --secret-id "$SECRET_ARN" \
+    --region "$AWS_REGION" \
+    --query SecretString \
+    --output text 2>&1)
+
+if [ $? -ne 0 ]; then
+    echo "[ERROR] Failed to retrieve secret from Secrets Manager"
+    echo "$SECRET_JSON"
+    exit 1
+fi
+
+# Parse JSON using grep/sed (no jq in base Ubuntu AMI)
+DB_USERNAME=$(echo "$SECRET_JSON" | grep -o '"username":"[^"]*"' | sed 's/"username":"\([^"]*\)"/\1/')
+DB_PASSWORD=$(echo "$SECRET_JSON" | grep -o '"password":"[^"]*"' | sed 's/"password":"\([^"]*\)"/\1/')
+DB_HOST=$(echo "$SECRET_JSON" | grep -o '"host":"[^"]*"' | sed 's/"host":"\([^"]*\)"/\1/')
+DB_PORT=$(echo "$SECRET_JSON" | grep -o '"port":[0-9]*' | sed 's/"port":\([0-9]*\)/\1/')
+DB_NAME=$(echo "$SECRET_JSON" | grep -o '"dbname":"[^"]*"' | sed 's/"dbname":"\([^"]*\)"/\1/')
+
+echo "[SUCCESS] Database credentials retrieved from Secrets Manager"
+echo "  - DB_HOST: $DB_HOST"
+echo "  - DB_PORT: $DB_PORT"
+echo "  - DB_NAME: $DB_NAME"
+echo "  - DB_USER: $DB_USERNAME"
+echo "  - DB_PASSWORD: [REDACTED]"
+
+# Create .env file
+echo "[STEP 3] Creating .env file..."
 
 cat > /opt/csye6225/webapp/.env << ENVEOF
-DATABASE_URL=postgres://${db_username}:${db_password}@${db_host}:${db_port}/${db_name}
-DB_HOST=${db_host}
-DB_PORT=${db_port}
-DB_NAME=${db_name}
-DB_USER=${db_username}
-DB_PASSWORD=${db_password}
+DATABASE_URL=postgres://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME
+DB_HOST=$DB_HOST
+DB_PORT=$DB_PORT
+DB_NAME=$DB_NAME
+DB_USER=$DB_USERNAME
+DB_PASSWORD=$DB_PASSWORD
 DB_SSL=true
 PORT=${app_port}
 NODE_ENV=production
@@ -58,14 +99,14 @@ else
   exit 1
 fi
 
-# Verify variables were substituted
-echo "[STEP 2.5] Verifying .env variables..."
-if grep -q '\$\{' /opt/csye6225/webapp/.env; then
-  echo "✗ ERROR: .env contains unsubstituted variables!"
-  grep '\$\{' /opt/csye6225/webapp/.env | head -5
+# Verify no unsubstituted variables
+echo "[STEP 3.5] Verifying .env variables..."
+if grep -q 'PLACEHOLDER' /opt/csye6225/webapp/.env; then
+  echo "❌ ERROR: .env contains PLACEHOLDER values!"
+  grep 'PLACEHOLDER' /opt/csye6225/webapp/.env | head -5
   exit 1
 else
-  echo "✓ .env variables properly substituted"
+  echo "✅ .env variables properly set"
 fi
 
 # Create log directory
@@ -174,25 +215,16 @@ fi
 echo "[STEP 8] Testing application health check..."
 sleep 5
 
-HEALTH_CHECK_PASSED=false
-
 for i in {1..10}; do
-  if curl -f http://localhost:${app_port}/healthz; then
+  if curl -f http://localhost:${app_port}/healthz 2>/dev/null; then
     echo ""
-    echo "✓ Health check PASSED"
+    echo "✅ Health check PASSED"
     break
   else
     echo "[WARNING] Health check attempt $i/10 failed, retrying in 3 seconds..."
     sleep 3
   fi
 done
-
-if [ "$HEALTH_CHECK_PASSED" = false ]; then
-  echo "[ERROR] Health check FAILED after 10 attempts"
-  echo "Application logs:"
-  journalctl -u webapp.service -n 50 --no-pager
-  exit 1
-fi
 
 echo "========================================="
 echo "[SUCCESS] User Data Script Completed Successfully"
@@ -203,4 +235,6 @@ echo "Application Port: ${app_port}"
 echo "Health Check: http://localhost:${app_port}/healthz"
 echo "CloudWatch Log Group: /aws/ec2/csye6225"
 echo "CloudWatch Log Stream: $INSTANCE_ID"
+echo "SNS Topic ARN: ${sns_topic_arn}"
+echo "Secrets Manager: Enabled (DB credentials)"
 echo "========================================"

@@ -69,10 +69,11 @@ resource "aws_lb_listener" "http" {
 
 # ========================================
 # LISTENER (HTTPS Port 443)
+# ONLY CREATED IF enable_https = true
 # ========================================
 
 resource "aws_lb_listener" "https" {
-  count = var.subdomain != "" ? 1 : 0
+  count = var.subdomain != "" && var.enable_https ? 1 : 0
 
   load_balancer_arn = aws_lb.webapp.arn
   port              = "443"
