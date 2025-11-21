@@ -31,19 +31,30 @@ resource "aws_iam_policy" "s3_access" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = [
-        "s3:PutObject",
-        "s3:GetObject",
-        "s3:DeleteObject",
-        "s3:ListBucket"
-      ]
-      Resource = [
-        aws_s3_bucket.images.arn,
-        "${aws_s3_bucket.images.arn}/*"
-      ]
-    }]
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:PutObject",
+          "s3:GetObject",
+          "s3:DeleteObject",
+          "s3:ListBucket"
+        ]
+        Resource = [
+          aws_s3_bucket.images.arn,
+          "${aws_s3_bucket.images.arn}/*"
+        ]
+      },
+      {
+        # ADDED: KMS permissions for S3 bucket encryption
+        Effect = "Allow"
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey"
+        ]
+        Resource = aws_kms_key.s3.arn
+      }
+    ]
   })
 
   tags = merge({
@@ -52,7 +63,7 @@ resource "aws_iam_policy" "s3_access" {
 }
 
 # ========================================
-# CLOUDWATCH AGENT POLICY
+# CLOUDWATCH AGENT POLICY (FIXED)
 # ========================================
 
 resource "aws_iam_policy" "cloudwatch_agent_policy" {
@@ -99,6 +110,19 @@ resource "aws_iam_policy" "cloudwatch_agent_policy" {
           "ssm:PutParameter"
         ]
         Resource = "arn:aws:ssm:${var.region}:*:parameter/AmazonCloudWatch-*"
+      },
+      {
+        # ✅ CRITICAL FIX: Add KMS permissions for CloudWatch
+        Effect = "Allow"
+        Action = [
+          "kms:Decrypt",
+          "kms:DescribeKey",
+          "kms:GenerateDataKey"
+        ]
+        Resource = [
+          aws_kms_key.ec2.arn,
+          aws_kms_key.s3.arn
+        ]
       }
     ]
   })
@@ -136,7 +160,7 @@ resource "aws_iam_instance_profile" "ec2_profile" {
 }
 
 # ========================================
-# SNS PUBLISH POLICY FOR EC2
+# SNS PUBLISH POLICY FOR EC2 (FIXED)
 # ========================================
 
 resource "aws_iam_policy" "sns_publish" {
@@ -145,13 +169,24 @@ resource "aws_iam_policy" "sns_publish" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = [
-        "sns:Publish"
-      ]
-      Resource = aws_sns_topic.user_verification.arn
-    }]
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "sns:Publish"
+        ]
+        Resource = aws_sns_topic.user_verification.arn
+      },
+      {
+        # ✅ CRITICAL FIX: Add KMS permissions for SNS encryption
+        Effect = "Allow"
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey"
+        ]
+        Resource = aws_kms_key.sns.arn
+      }
+    ]
   })
 
   tags = merge({
