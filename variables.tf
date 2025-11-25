@@ -143,7 +143,7 @@ variable "asg_cooldown" {
 variable "asg_health_check_grace_period" {
   description = "Time in seconds to wait before checking instance health"
   type        = number
-  default     = 300
+  default     = 600
 }
 
 variable "scale_up_cpu_threshold" {

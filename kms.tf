@@ -4,7 +4,7 @@
 
 resource "aws_kms_key" "ec2" {
   description             = "KMS key for EC2 EBS volume encryption"
-  deletion_window_in_days = 10
+  deletion_window_in_days = 30
   enable_key_rotation     = true
 
   tags = merge({
@@ -23,7 +23,7 @@ resource "aws_kms_alias" "ec2" {
 
 resource "aws_kms_key" "rds" {
   description             = "KMS key for RDS encryption"
-  deletion_window_in_days = 10
+  deletion_window_in_days = 30
   enable_key_rotation     = true
 
   tags = merge({
@@ -42,7 +42,7 @@ resource "aws_kms_alias" "rds" {
 
 resource "aws_kms_key" "s3" {
   description             = "KMS key for S3 bucket encryption"
-  deletion_window_in_days = 10
+  deletion_window_in_days = 30
   enable_key_rotation     = true
 
   tags = merge({
@@ -61,7 +61,7 @@ resource "aws_kms_alias" "s3" {
 
 resource "aws_kms_key" "secrets_db" {
   description             = "KMS key for database password in Secrets Manager"
-  deletion_window_in_days = 10
+  deletion_window_in_days = 30
   enable_key_rotation     = true
 
   policy = jsonencode({
@@ -119,7 +119,7 @@ resource "aws_kms_alias" "secrets_db" {
 
 resource "aws_kms_key" "sns" {
   description             = "KMS key for SNS topic encryption"
-  deletion_window_in_days = 10
+  deletion_window_in_days = 30
   enable_key_rotation     = true
 
   policy = jsonencode({
@@ -182,7 +182,7 @@ data "aws_caller_identity" "current" {}
 
 resource "aws_kms_key" "secrets_email" {
   description             = "KMS key for email service credentials in Secrets Manager"
-  deletion_window_in_days = 10
+  deletion_window_in_days = 30
   enable_key_rotation     = true
 
   policy = jsonencode({

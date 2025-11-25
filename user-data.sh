@@ -22,13 +22,6 @@ echo "[STEP 2] Retrieving database credentials from Secrets Manager..."
 SECRET_ARN="${secret_arn}"
 AWS_REGION="${aws_region}"
 
-# Install AWS CLI if not present (should be in AMI)
-if ! command -v aws &> /dev/null; then
-    echo "[INFO] Installing AWS CLI..."
-    apt-get update -y
-    apt-get install -y awscli
-fi
-
 # Retrieve secret JSON from Secrets Manager
 echo "[INFO] Fetching secret from: $SECRET_ARN"
 SECRET_JSON=$(aws secretsmanager get-secret-value \
@@ -43,12 +36,22 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-# Parse JSON using grep/sed (no jq in base Ubuntu AMI)
-DB_USERNAME=$(echo "$SECRET_JSON" | grep -o '"username":"[^"]*"' | sed 's/"username":"\([^"]*\)"/\1/')
-DB_PASSWORD=$(echo "$SECRET_JSON" | grep -o '"password":"[^"]*"' | sed 's/"password":"\([^"]*\)"/\1/')
-DB_HOST=$(echo "$SECRET_JSON" | grep -o '"host":"[^"]*"' | sed 's/"host":"\([^"]*\)"/\1/')
-DB_PORT=$(echo "$SECRET_JSON" | grep -o '"port":[0-9]*' | sed 's/"port":\([0-9]*\)/\1/')
-DB_NAME=$(echo "$SECRET_JSON" | grep -o '"dbname":"[^"]*"' | sed 's/"dbname":"\([^"]*\)"/\1/')
+# Parse JSON using jq (more robust than grep/sed)
+DB_USERNAME=$(echo "$SECRET_JSON" | jq -r '.username')
+DB_PASSWORD=$(echo "$SECRET_JSON" | jq -r '.password')
+DB_HOST=$(echo "$SECRET_JSON" | jq -r '.host')
+DB_PORT=$(echo "$SECRET_JSON" | jq -r '.port')
+DB_NAME=$(echo "$SECRET_JSON" | jq -r '.dbname')
+
+# Verify all values were parsed successfully
+if [ -z "$DB_USERNAME" ] || [ -z "$DB_PASSWORD" ] || [ -z "$DB_HOST" ] || [ -z "$DB_PORT" ] || [ -z "$DB_NAME" ]; then
+    echo "[ERROR] Failed to parse secret JSON. One or more values are empty."
+    echo "DB_USERNAME: $DB_USERNAME"
+    echo "DB_HOST: $DB_HOST"
+    echo "DB_PORT: $DB_PORT"
+    echo "DB_NAME: $DB_NAME"
+    exit 1
+fi
 
 echo "[SUCCESS] Database credentials retrieved from Secrets Manager"
 echo "  - DB_HOST: $DB_HOST"
@@ -57,10 +60,13 @@ echo "  - DB_NAME: $DB_NAME"
 echo "  - DB_USER: $DB_USERNAME"
 echo "  - DB_PASSWORD: [REDACTED]"
 
-# Create .env file
-echo "[STEP 3] Creating .env file..."
+# Create .env file (FORCE OVERWRITE)
+echo "[STEP 3] Creating .env file (overwriting any existing file)..."
 
-cat > /opt/csye6225/webapp/.env << ENVEOF
+# Remove existing .env if present
+sudo rm -f /opt/csye6225/webapp/.env
+
+cat > /tmp/.env << ENVEOF
 DATABASE_URL=postgres://$DB_USERNAME:$DB_PASSWORD@$DB_HOST:$DB_PORT/$DB_NAME
 DB_HOST=$DB_HOST
 DB_PORT=$DB_PORT
@@ -68,11 +74,11 @@ DB_NAME=$DB_NAME
 DB_USER=$DB_USERNAME
 DB_PASSWORD=$DB_PASSWORD
 DB_SSL=true
-PORT=${app_port}
+PORT=8080
 NODE_ENV=production
 DB_SYNC_ALTER=true
 BCRYPT_ROUNDS=12
-S3_BUCKET_NAME=${s3_bucket}
+S3_BUCKET_NAME=${s3_bucket_name}
 AWS_REGION=${aws_region}
 SNS_TOPIC_ARN=${sns_topic_arn}
 LOG_LEVEL=info
@@ -82,31 +88,26 @@ STATSD_PORT=8125
 METRICS_ENABLED=true
 ENVEOF
 
-# Set proper permissions
-chown csye6225:csye6225 /opt/csye6225/webapp/.env
-chmod 600 /opt/csye6225/webapp/.env
+# Move to correct location with proper ownership
+sudo mv /tmp/.env /opt/csye6225/webapp/.env
+sudo chown csye6225:csye6225 /opt/csye6225/webapp/.env
+sudo chmod 600 /opt/csye6225/webapp/.env
 
 # Verify .env file creation
 if [ -f /opt/csye6225/webapp/.env ]; then
   echo "[SUCCESS] .env file created successfully"
   ls -la /opt/csye6225/webapp/.env
   
-  # DEBUG: Show first 3 lines (safe - no passwords there)
-  echo "Preview (first 3 lines):"
-  head -n 3 /opt/csye6225/webapp/.env
+  # DEBUG: Verify it has real values, not PLACEHOLDER
+  if grep -q "PLACEHOLDER" /opt/csye6225/webapp/.env; then
+    echo "[ERROR] .env still contains PLACEHOLDER values!"
+    exit 1
+  else
+    echo "[SUCCESS] .env has real values from Secrets Manager"
+  fi
 else
   echo "[ERROR] Failed to create .env file"
   exit 1
-fi
-
-# Verify no unsubstituted variables
-echo "[STEP 3.5] Verifying .env variables..."
-if grep -q 'PLACEHOLDER' /opt/csye6225/webapp/.env; then
-  echo "[ERROR] .env contains PLACEHOLDER values!"
-  grep 'PLACEHOLDER' /opt/csye6225/webapp/.env | head -5
-  exit 1
-else
-  echo "[SUCCESS] .env variables properly set"
 fi
 
 # Create log directory
@@ -136,7 +137,7 @@ if [ -f /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]; then
       "files": {
         "collect_list": [{
           "file_path": "/var/log/webapp/csye6225.log",
-          "log_group_name": "/aws/ec2/csye6225",
+          "log_group_name": "${cloudwatch_group}",
           "log_stream_name": "$INSTANCE_ID",
           "timezone": "UTC"
         }]
@@ -160,7 +161,7 @@ if [ -f /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]; then
 }
 CWEOF
 
-  echo "[SUCCESS] CloudWatch config created (timestamp auto-detect enabled)"
+  echo "[SUCCESS] CloudWatch config created"
   
   # Start CloudWatch agent
   echo "[STEP 6] Starting CloudWatch agent..."
@@ -188,7 +189,7 @@ else
   echo "[WARNING] CloudWatch agent not found - skipping"
 fi
 
-# Restart webapp service
+# Start webapp service
 echo "[STEP 7] Starting webapp service..."
 systemctl daemon-reload
 systemctl restart webapp.service
@@ -215,7 +216,7 @@ echo "[STEP 8] Testing application health check..."
 sleep 5
 
 for i in {1..10}; do
-  if curl -f http://localhost:${app_port}/healthz 2>/dev/null; then
+  if curl -f http://localhost:8080/healthz 2>/dev/null; then
     echo ""
     echo "[SUCCESS] Health check PASSED"
     break
@@ -230,10 +231,10 @@ echo "[SUCCESS] User Data Script Completed Successfully"
 echo "End Time: $(date)"
 echo "========================================="
 echo "Instance ID: $INSTANCE_ID"
-echo "Application Port: ${app_port}"
-echo "Health Check: http://localhost:${app_port}/healthz"
-echo "CloudWatch Log Group: /aws/ec2/csye6225"
+echo "Application Port: 8080"
+echo "Health Check: http://localhost:8080/healthz"
+echo "CloudWatch Log Group: ${cloudwatch_group}"
 echo "CloudWatch Log Stream: $INSTANCE_ID"
 echo "SNS Topic ARN: ${sns_topic_arn}"
 echo "Secrets Manager: Enabled (DB credentials)"
-echo "========================================"
+echo "========================================="

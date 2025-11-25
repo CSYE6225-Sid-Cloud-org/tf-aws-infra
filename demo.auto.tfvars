@@ -23,9 +23,9 @@ domain_name = "siddhanth-pai.me"
 subdomain   = "demo"
 
 # Auto Scaling Configuration
-asg_min_size                  = 3
+asg_min_size                  = 2
 asg_max_size                  = 5
-asg_desired_capacity          = 1
+asg_desired_capacity          = 2
 asg_cooldown                  = 60
 asg_health_check_grace_period = 300
 
@@ -39,7 +39,7 @@ lambda_from_email = "noreply@siddhanth-pai.me"
 # SSL Configuration (Assignment 9)
 # Using imported PositiveSSL certificate from Namecheap
 # Set to false until certificate is imported to ACM
-enable_https = false
+enable_https = true
 
 tags = {
   Environment = "demo"
