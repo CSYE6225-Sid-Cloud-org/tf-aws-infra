@@ -1,53 +1,45 @@
-# ========================================
-# LAUNCH TEMPLATE
-# ========================================
-
 resource "aws_launch_template" "webapp" {
-  name_prefix   = "${var.name_prefix}-"
+  name_prefix   = "${var.name_prefix}-${random_id.suffix.hex}-"
   image_id      = local.ami_id
   instance_type = var.instance_type
-  key_name      = var.key_name != "" ? var.key_name : null
+  key_name      = var.key_name
 
   iam_instance_profile {
     name = aws_iam_instance_profile.ec2_profile.name
   }
 
-  network_interfaces {
-    associate_public_ip_address = true
-    security_groups             = [aws_security_group.application.id]
-    delete_on_termination       = true
-  }
+  # CRITICAL: Properly template ALL variables
+  user_data = base64encode(templatefile("${path.module}/user-data.sh", {
+    secret_arn       = aws_secretsmanager_secret.db_password.arn
+    aws_region       = var.region
+    s3_bucket_name   = aws_s3_bucket.images.id
+    sns_topic_arn    = aws_sns_topic.user_verification.arn
+    cloudwatch_group = aws_cloudwatch_log_group.webapp_logs.name
+  }))
 
+  # Remove KMS key to fix the Client.InternalError
   block_device_mappings {
     device_name = "/dev/sda1"
 
     ebs {
-      volume_size           = 25
-      volume_type           = "gp2"
+      volume_size = 25
+      volume_type = "gp2"
+      encrypted   = true
+      # REMOVED: kms_key_id = aws_kms_key.ec2.arn
       delete_on_termination = true
-      encrypted             = true
-      kms_key_id            = aws_kms_key.ec2.arn
     }
   }
 
-  user_data = base64encode(templatefile("${path.module}/user-data.sh", {
-    db_username   = var.db_username
-    db_password   = random_password.db_password.result
-    db_host       = aws_db_instance.csye6225.address
-    db_port       = aws_db_instance.csye6225.port
-    db_name       = var.db_name
-    app_port      = var.app_port
-    s3_bucket     = aws_s3_bucket.images.bucket
-    aws_region    = var.region
-    sns_topic_arn = aws_sns_topic.user_verification.arn
-    secret_arn    = aws_secretsmanager_secret.db_password.arn
-  }))
+  network_interfaces {
+    associate_public_ip_address = true
+    delete_on_termination       = true
+    security_groups             = [aws_security_group.application.id]
+  }
 
   metadata_options {
-    http_endpoint               = "enabled"
     http_tokens                 = "required"
     http_put_response_hop_limit = 2
-    instance_metadata_tags      = "disabled"
+    http_endpoint               = "enabled"
   }
 
   tag_specifications {
@@ -64,21 +56,16 @@ resource "aws_launch_template" "webapp" {
     }, var.tags)
   }
 
-  lifecycle {
-    create_before_destroy = true
-  }
-
   tags = merge({
     Name = "${var.name_prefix}-${random_id.suffix.hex}-launch-template"
   }, var.tags)
 }
-
 # ========================================
 # AUTO SCALING GROUP
 # ========================================
 
 resource "aws_autoscaling_group" "webapp" {
-  name                = "${var.name_prefix}-${random_id.suffix.hex}-asg"
+  name                = "-asg"
   vpc_zone_identifier = [for s in aws_subnet.public : s.id]
 
   min_size         = var.asg_min_size
