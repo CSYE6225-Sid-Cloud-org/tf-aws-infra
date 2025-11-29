@@ -13,20 +13,6 @@ resource "aws_sns_topic" "user_verification" {
 }
 
 # ========================================
-# SNS SUBSCRIPTION TO LAMBDA
-# ========================================
-
-resource "aws_sns_topic_subscription" "lambda_subscription" {
-  topic_arn = aws_sns_topic.user_verification.arn
-  protocol  = "lambda"
-  endpoint  = aws_lambda_function.email_verification.arn
-
-  depends_on = [
-    aws_lambda_permission.allow_sns
-  ]
-}
-
-# ========================================
 # SNS TOPIC POLICY
 # ========================================
 
@@ -50,3 +36,5 @@ resource "aws_sns_topic_policy" "user_verification_policy" {
     ]
   })
 }
+
+# NOTE: aws_sns_topic_subscription is in lambda.tf, not here!

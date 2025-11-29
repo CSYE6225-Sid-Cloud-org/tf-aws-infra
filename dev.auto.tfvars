@@ -33,11 +33,11 @@ asg_health_check_grace_period = 300
 scale_up_cpu_threshold   = 5
 scale_down_cpu_threshold = 3
 
-# Lambda Configuration
+# Lambda & Email Configuration
 lambda_from_email = "noreply@siddhanth-pai.me"
+sendgrid_api_key  = "YOUR_SENDGRID_API_KEY_HERE" # Replace with actual key or use GitHub Secrets
 
 # SSL Configuration (Assignment 9)
-# Using ACM auto-generated certificate via DNS validation
 enable_https = true
 
 tags = {

@@ -17,6 +17,11 @@ ami_name_prefix               = "csye6225_"
 
 db_name     = "csye6225"
 db_username = "csye6225"
+db_host     = "csye6225.cuzmgak2eqkx.us-east-1.rds.amazonaws.com"
+db_port     = 5432
+db_dialect  = "postgres"
+app_user    = "csye6225"
+app_group   = "csye6225"
 
 # DNS Configuration for DEMO
 domain_name = "siddhanth-pai.me"
@@ -33,12 +38,11 @@ asg_health_check_grace_period = 300
 scale_up_cpu_threshold   = 5
 scale_down_cpu_threshold = 3
 
-# Lambda Configuration
+# Lambda & Email Configuration done
 lambda_from_email = "noreply@siddhanth-pai.me"
+sendgrid_api_key  = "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" # Replace with your key
 
 # SSL Configuration (Assignment 9)
-# Using imported PositiveSSL certificate from Namecheap
-# Set to false until certificate is imported to ACM
 enable_https = true
 
 tags = {

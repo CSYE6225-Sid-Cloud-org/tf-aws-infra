@@ -169,9 +169,8 @@ variable "lambda_from_email" {
 }
 
 variable "sendgrid_api_key" {
-  description = "SendGrid API key (placeholder - using SES instead)"
+  description = "SendGrid API key for sending verification emails"
   type        = string
-  default     = "PLACEHOLDER_NOT_USED"
   sensitive   = true
 }
 

@@ -68,19 +68,19 @@ resource "aws_lb_listener" "http" {
 }
 
 # ========================================
-# LISTENER (HTTPS Port 443)
-# ONLY CREATED IF enable_https = true
+# HTTPS LISTENER (Port 443)
 # ========================================
 
 resource "aws_lb_listener" "https" {
-  count = var.subdomain != "" && var.enable_https ? 1 : 0
+  count = var.enable_https ? 1 : 0
 
   load_balancer_arn = aws_lb.webapp.arn
   port              = "443"
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-2016-08"
 
-  certificate_arn = var.subdomain == "dev" ? aws_acm_certificate_validation.webapp[0].certificate_arn : data.aws_acm_certificate.imported[0].arn
+  # FIXED: Use correct certificate based on environment
+  certificate_arn = var.subdomain == "demo" ? data.aws_acm_certificate.demo[0].arn : aws_acm_certificate_validation.dev[0].certificate_arn
 
   default_action {
     type             = "forward"
