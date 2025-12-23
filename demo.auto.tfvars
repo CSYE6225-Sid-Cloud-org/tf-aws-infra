@@ -40,7 +40,7 @@ scale_down_cpu_threshold = 3
 
 # Lambda & Email Configuration done
 lambda_from_email = "noreply@siddhanth-pai.me"
-sendgrid_api_key  = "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" # Replace with your key
+sendgrid_api_key  = "" # Replace with your key
 
 # SSL Configuration (Assignment 9)
 enable_https = true
